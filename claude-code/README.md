@@ -65,34 +65,48 @@ python .claude/skills/write-tsc-shared/md_to_xlsx.py qe-reports/login-ui-testcas
 Files: `agents/huong-write-testcases.md`, `skills/write-tsc-ui/`, `skills/write-tsc-api/`, and `skills/write-tsc-shared/` (file layout, scripts and HTML page). Change what gets covered in `ui-rules.md` and `api-rules.md`.
 
 ## Record a flow and its locators
-`/record-flow` opens a browser, records what you do and saves the steps and a Playwright locator for every element you use.
+`/record-flow` opens a browser, records what you do, and saves a Playwright locator for every element you use, a test step summary and the recorded steps.
 ```
 /record-flow name=login url=https://test.example.com/login login=save
 /record-flow name=voucher-apply url=https://test.example.com/vouchers login=use testcase=UI-VOUCHER-003
 ```
 1. Pick the model, then do the flow in the browser. To record an expected result, use the visible, text or value button in the bar at the top of the page, then click the element.
-2. Close the browser. The subagent `huong-locator-recorder` suggests names for the screens and elements and lists weak locators.
-3. Confirm or correct the names. The files are saved to `qe-automation/`:
+2. Close the browser. The subagent `huong-locator-recorder` suggests names, lists weak locators and summarizes the flow as test steps.
+3. Confirm or correct them, and give the expected result where it says "To confirm" (or skip). The files are saved to `qe-automation/`:
 
 | File | Content |
 |---|---|
-| `locators.md` | One table per screen: element, locator, quality, and the flows that use it. Shared by all flows, without duplicates. |
-| `flows/<name>.md` | The recorded steps in order, with the values you typed. |
+| `locators.md` | One table per screen: element, locator, how it was found, quality, and the flows that use it. Shared by all flows, without duplicates. |
+| `flows/<name>.md` | Test steps with expected results, then every recorded step with the values you typed. |
 
 | Option | What it does |
 |---|---|
 | `testcase=UI-LOGIN-001` | Links the flow to a UI test case |
 | `login=save` / `login=use` | Save the login of this recording / start already logged in. Also works for SSO and one-time codes, because you log in by hand. Record again with `login=save` when it expires. |
 | `secret=Card number,Tax ID` | Hide what you type in these fields too |
-| `testid=data-qa` | The attribute your developers use for test IDs, if it is not `data-testid` |
+| `testid=data-qa` | Use only this attribute as the test ID, instead of the default list below |
 | `device=Pixel 7` | Record at mobile size (Android devices only) |
 | `browser=chrome` | Default: Edge on Windows, Chrome on macOS and Linux |
 | `overwrite` | Record a saved flow again |
 
 - **Needs** Node.js 20 or later (`node --version`) and Edge or Chrome. The first run installs `playwright-core` with npm into `.huong-recorder` in your user folder. It does not change your automation project.
-- **Passwords:** Playwright records typed text as plain text. The script replaces values from fields such as Password, PIN, OTP, and any field without a readable name, before the model reads them, and deletes the raw recording. Use `secret=` for other private fields. If the script is killed, the raw recording stays in your temp folder until the next `/record-flow`.
+- **Passwords:** values from fields such as Password, PIN, OTP, and any field without a readable name are replaced before anything is written to disk or read by the model. Use `secret=` for other private fields.
 - **Saved logins** are in `qe-automation/.auth/`, which Git ignores. Do not share them: they give access to the account.
+- **Expected results** come only from checks you mark, from what the recording shows (a new screen, tab or download) or from you. What the recording shows is what the app did, so check it against the requirement.
 - Use a test environment, because every click is real. Only elements you use or check are saved.
+
+### How a locator is chosen
+1. Test ID (`data-testid`, `data-test-id`, `data-test`, `data-qa`, `data-cy`), then role with name, placeholder, label, alt text, text, title, and CSS last. The first one that matches only one element is used.
+2. If that is still weak (page layout, position, or an element without a name), the script looks at the page for something better: a stable attribute such as `name` or `href`, a distinctive id, class or icon such as `icon-gear`, then the card, row or section around the element. Generated classes such as `css-1ab9` are skipped.
+3. A better locator is used only if, at the moment you click, it matches exactly one element and that is the one you clicked. If there is none, the locator is marked Weak and you see it before saving.
+
+`Check` means it works now but could break if that text, number, id or class changes.
+
+For `getByTestId` to work in your tests, put the same names in `playwright.config`:
+```
+use: { testIdAttribute: 'data-testid,data-test-id,data-test,data-qa,data-cy' }
+```
+A list of names was tested with Playwright 1.66. With an older version, use one name here and `testid=` with the same name when you record.
 
 Files: `agents/huong-locator-recorder.md` and `skills/record-flow/`. A sample of both saved files is in the repo's `examples/record-flow/`.
 
