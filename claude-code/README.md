@@ -64,6 +64,38 @@ python .claude/skills/write-tsc-shared/md_to_xlsx.py qe-reports/login-ui-testcas
 
 Files: `agents/huong-write-testcases.md`, `skills/write-tsc-ui/`, `skills/write-tsc-api/`, and `skills/write-tsc-shared/` (file layout, scripts and HTML page). Change what gets covered in `ui-rules.md` and `api-rules.md`.
 
+## Record a flow and its locators
+`/record-flow` opens a browser, records what you do and saves the steps and a Playwright locator for every element you use.
+```
+/record-flow name=login url=https://test.example.com/login login=save
+/record-flow name=voucher-apply url=https://test.example.com/vouchers login=use testcase=UI-VOUCHER-003
+```
+1. Pick the model, then do the flow in the browser. To record an expected result, use the visible, text or value button in the bar at the top of the page, then click the element.
+2. Close the browser. The subagent `huong-locator-recorder` suggests names for the screens and elements and lists weak locators.
+3. Confirm or correct the names. The files are saved to `qe-automation/`:
+
+| File | Content |
+|---|---|
+| `locators.md` | One table per screen: element, locator, quality, and the flows that use it. Shared by all flows, without duplicates. |
+| `flows/<name>.md` | The recorded steps in order, with the values you typed. |
+
+| Option | What it does |
+|---|---|
+| `testcase=UI-LOGIN-001` | Links the flow to a UI test case |
+| `login=save` / `login=use` | Save the login of this recording / start already logged in. Also works for SSO and one-time codes, because you log in by hand. Record again with `login=save` when it expires. |
+| `secret=Card number,Tax ID` | Hide what you type in these fields too |
+| `testid=data-qa` | The attribute your developers use for test IDs, if it is not `data-testid` |
+| `device=Pixel 7` | Record at mobile size (Android devices only) |
+| `browser=chrome` | Default: Edge on Windows, Chrome on macOS and Linux |
+| `overwrite` | Record a saved flow again |
+
+- **Needs** Node.js 20 or later (`node --version`) and Edge or Chrome. The first run installs `playwright-core` with npm into `.huong-recorder` in your user folder. It does not change your automation project.
+- **Passwords:** Playwright records typed text as plain text. The script replaces values from fields such as Password, PIN, OTP, and any field without a readable name, before the model reads them, and deletes the raw recording. Use `secret=` for other private fields. If the script is killed, the raw recording stays in your temp folder until the next `/record-flow`.
+- **Saved logins** are in `qe-automation/.auth/`, which Git ignores. Do not share them: they give access to the account.
+- Use a test environment, because every click is real. Only elements you use or check are saved.
+
+Files: `agents/huong-locator-recorder.md` and `skills/record-flow/`. A sample of both saved files is in the repo's `examples/record-flow/`.
+
 ## Tune
 - Change severity rules or add domain checks in `checklist.md`.
 - Change sections in `report-template.md` (e.g. add a TestRail CSV section).
