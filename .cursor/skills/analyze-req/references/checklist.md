@@ -28,6 +28,10 @@ Impact on existing features (from REQ/SD only, never code)
 - Regression areas to retest; behaviour that changes for existing users or data?
 - If impact cannot be judged from REQ/SD, raise a concern.
 
+Change list (from REQ/SD/UI only, never code)
+- One row per requirement item: New, Changed or Removed compared with the existing product? If the sources do not say, write Unclear; do not guess the "Before".
+- Copy names exactly as the sources write them, so the change can be found later.
+
 Dependencies
 - Items that must be built or released in order; shared business rules between items?
 - Other teams, external/third-party APIs, feature flags, config or release toggles?

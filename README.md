@@ -51,6 +51,20 @@ The report goes to `qe-reports/<feature>-analysis.md`. Your main chat only gets 
 3. You answer the concerns (by number, or "skip").
 4. Phase 2: the same subagent applies your answers from the notes file (no re-reading of sources) and marks the report FINAL.
 
+## Compare the change with the current code
+After `/analyze-req` has produced a FINAL report, `/analyze-gap` answers: if we implement this change, what will conflict, break or stay undefined in the current code? The subagent `huong-gap-analyst` does the reading.
+```
+/analyze-gap report=qe-reports/login-analysis.md
+/analyze-gap report=qe-reports/login-analysis.md code=../web,../api focus=password reset
+```
+- Only `report=` is required. Without `code=`, it checks the project that is open. `req=`, `sd=`, `figma=`, `focus=` and `out=` are optional.
+- It asks for the model first, sends you its concerns, and finishes `qe-reports/<feature>-gap.md` after you answer.
+- Findings are in four groups: conflicts, existing code to edit (with the other flows that could break), gaps (existing cases the requirement does not mention) and new parts. Conflicts, edits and gaps have the file and line as proof. The report also lists the flows to retest and the open questions.
+- It reads code only as proof of how things work today, and never edits or runs it. It cannot see database content, live settings or services outside the folders you give it. `huong-req-analyst` still never reads code.
+- Reports made before the "Change list" section existed also work; the list is then built from the other sections.
+
+Files: `agents/huong-gap-analyst.md` and `skills/analyze-gap/`. Change what it looks for in `gap-checklist.md` and the layout in `gap-template.md`.
+
 ## Write test cases from the report
 After `/analyze-req` has produced a FINAL report, two commands turn it into test cases. Both use the subagent `huong-write-testcases` and follow the same four rules as the analyst (no source code, concerns confirmed with you, model picked first, Figma only through the MCP).
 ```
@@ -58,6 +72,7 @@ After `/analyze-req` has produced a FINAL report, two commands turn it into test
 /write-tsc-api report=qe-reports/login-analysis.md req=docs/login-req/ sd=docs/sd/login.pdf
 ```
 `focus=<area>` and `out=<file.md>` are optional, and so is `figma=` for API.
+Add `gap=qe-reports/login-gap.md` to include regression cases for the flows that `/analyze-gap` found. Expected results still come from the requirement, SD and Figma, not from the code.
 
 Each command writes three files with the same content to `qe-reports/`:
 | File | Content |
