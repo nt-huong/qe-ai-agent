@@ -5,7 +5,7 @@ A Cursor subagent plus a `/analyze-req` skill that checks a requirement against 
 ## Files
 ```
 .cursor/
-  agents/req-analyst.md                 # subagent: does all the reading and writes the report
+  agents/huong-req-analyst.md                 # subagent: does all the reading and writes the report
   skills/analyze-req/SKILL.md           # /analyze-req: hands the job to the subagent
   skills/analyze-req/references/
     figma.md                            # how to read Figma cheaply
@@ -16,7 +16,8 @@ A Cursor subagent plus a `/analyze-req` skill that checks a requirement against 
 ## Install
 - One project: copy the `.cursor/` folder into the project root.
 - All projects: copy `agents/` and `skills/` into `~/.cursor/`. The subagent looks for the reference files in both places.
-- Restart Cursor. Check that typing `/analyze-req` in Agent chat finds the skill and that `req-analyst` is listed under subagents.
+- Upgrading from the old `req-analyst` name: delete `req-analyst.md` from `.cursor/agents/` or `~/.cursor/agents/`.
+- Restart Cursor. Check that typing `/analyze-req` in Agent chat finds the skill and that `huong-req-analyst` is listed under subagents.
 
 ## Connect sources (once)
 - Figma: add the Figma MCP server in Cursor Settings > MCP (or `.cursor/mcp.json`) and sign in.
@@ -27,7 +28,7 @@ A Cursor subagent plus a `/analyze-req` skill that checks a requirement against 
 /analyze-req req=docs/login-req/ sd=https://confluence/.../SD-Login figma=https://www.figma.com/design/ABC/App?node-id=12-345
 /analyze-req req=PROJ-123 sd=./sd/login.pdf figma=<link> focus=password reset out=qe-reports/login.md
 ```
-You can also call the subagent directly: `/req-analyst req=... sd=... figma=...`.
+You can also call the subagent directly: `/huong-req-analyst req=... sd=... figma=...`.
 The report goes to `qe-reports/<feature>-analysis.md`. Your main chat only gets the concerns and a 12-line summary.
 
 ## Why it is cheap on tokens

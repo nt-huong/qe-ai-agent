@@ -5,7 +5,7 @@ A subagent plus one command that checks a requirement against its solution desig
 ## Files
 ```
 .claude/
-  agents/req-analyst.md                 # the subagent (Sonnet, no Edit/Bash, skips CLAUDE.md)
+  agents/huong-req-analyst.md                 # the subagent (model you pick, no Edit/Bash, skips CLAUDE.md)
   skills/analyze-req/SKILL.md           # the /analyze-req command, runs inside the subagent
   skills/analyze-req/references/
     figma.md                            # how to read Figma cheaply
@@ -16,7 +16,7 @@ A subagent plus one command that checks a requirement against its solution desig
 ## Install
 - One project: copy the `.claude/` folder into the project root.
 - All projects: copy `agents/` and `skills/` into `~/.claude/`.
-- Restart Claude Code, then check `/agents` lists `req-analyst` and typing `/analyze-req` autocompletes.
+- Restart Claude Code, then check `/agents` lists `huong-req-analyst` and typing `/analyze-req` autocompletes.
 
 ## Connect sources (once)
 - Figma: add the Figma MCP server (`claude mcp add ...` per Figma's docs) and sign in. Check with `/mcp`.
