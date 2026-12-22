@@ -9,6 +9,7 @@ Consistency
 - Business rules, limits and calculations agree?
 - Error messages and codes agree between SD (API) and UI?
 - Status/state names and transitions agree?
+- SD vs UI directly: every field, error and state shown in UI is provided by an SD API/flow, and every SD error/state has a UI treatment?
 
 Completeness (flag if silent)
 - Validation: required, min/max, format, duplicates
@@ -20,7 +21,20 @@ Completeness (flag if silent)
 - Data: migration, backward compatibility, integrations and their failure modes
 
 Testability
-- Each item has a measurable, observable outcome? If vague ("fast", "user-friendly"), flag it.
+- Each item has a measurable, observable outcome? If vague ("fast", "user-friendly"), list it under "Untestable items" with a measurable rewrite to propose.
+
+Impact on existing features (from REQ/SD only, never code)
+- Existing screens, APIs, data, reports or flows that REQ/SD say will change or be reused?
+- Regression areas to retest; behaviour that changes for existing users or data?
+- If impact cannot be judged from REQ/SD, raise a concern.
+
+Dependencies
+- Items that must be built or released in order; shared business rules between items?
+- Other teams, external/third-party APIs, feature flags, config or release toggles?
+
+Test data and environment
+- Data sets needed (states, volumes, edge records), user accounts per role?
+- Third-party sandboxes/mocks, config or flags per environment, devices/browsers/screen sizes?
 
 Severity
 - Blocker: conflict or gap that stops dev or test from starting

@@ -23,13 +23,29 @@ Confirmed decisions (phase 2):
 | ID | To | Question | Blocks |
 |---|---|---|---|
 
-## 4. Acceptance criteria (Given / When / Then)
+## 4. Untestable items
+| ID | REQ | Vague wording | Proposed measurable rewrite |
+|---|---|---|---|
+
+## 5. Impact on existing features
+| ID | Area (screen/API/data/flow) | Change | Regression to retest | Source |
+|---|---|---|---|---|
+
+## 6. Dependencies
+| ID | Item | Depends on | Type (order/team/API/flag) | Risk if late |
+|---|---|---|---|---|
+
+## 7. Acceptance criteria (Given / When / Then)
 - **REQ-1 <name>**
   - AC1: Given … When … Then …
 
-## 5. Test scenarios
+## 8. Test scenarios
 | ID | REQ | Type (pos/neg/boundary/NFR) | Scenario | Priority |
 |---|---|---|---|---|
 
-## 6. Risks
+## 9. Test data and environment
+| Need | Details | For scenarios |
+|---|---|---|
+
+## 10. Risks
 - <risk> – impact – suggested mitigation
