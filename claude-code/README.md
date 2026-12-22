@@ -30,7 +30,7 @@ A subagent plus one command that checks a requirement against its solution desig
 The report goes to `qe-reports/<feature>-analysis.md`. Your main chat only gets a 12-line summary.
 
 ## Why it is cheap on tokens
-- `context: fork`: all reading happens in the subagent's own context; only the summary comes back.
+- All reading happens in the subagent's own context; only the concerns and the summary come back.
 - `disable-model-invocation: true`: the skill is not loaded unless you type the command.
 - `omitClaudeMd: true` and a 15-line system prompt: no repo instructions loaded.
 - Model `sonnet` with `effort: medium` (switch to `haiku` for small features).
@@ -42,3 +42,6 @@ The report goes to `qe-reports/<feature>-analysis.md`. Your main chat only gets 
 - Change severity rules or add domain checks in `checklist.md`.
 - Change sections in `report-template.md` (e.g. add a TestRail CSV section).
 - Check cost after a run with `/cost`, and what loaded with `/context`.
+
+## Rules and flow
+Same as the Cursor version (see the main README): no source code, concerns are confirmed with you before the report is final, you pick the model first (passed to every subagent launch; the main session stays on the `/model` you chose), and Figma only through the Figma MCP.

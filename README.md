@@ -28,18 +28,32 @@ A Cursor subagent plus a `/analyze-req` skill that checks a requirement against 
 /analyze-req req=PROJ-123 sd=./sd/login.pdf figma=<link> focus=password reset out=qe-reports/login.md
 ```
 You can also call the subagent directly: `/req-analyst req=... sd=... figma=...`.
-The report goes to `qe-reports/<feature>-analysis.md`. Your main chat only gets a 12-line summary.
+The report goes to `qe-reports/<feature>-analysis.md`. Your main chat only gets the concerns and a 12-line summary.
 
 ## Why it is cheap on tokens
 - The subagent has its own context: all documents and Figma data stay there, and only the summary comes back.
 - `disable-model-invocation: true`: the skill loads only when you type `/analyze-req`.
-- The skill is 10 lines; the steps live in the subagent; the reference files are read only at the step that needs them.
+- The skill is short and only orchestrates; the steps live in the subagent; the reference files are read only at the step that needs them.
 - Index first, read second: folders are searched before reading; Figma uses metadata first, design context on chosen frames only, max 3 screenshots.
 - `focus=` limits a big spec to one area.
 - No always-apply rules: nothing is added to your other chats.
 
-## Model
-`model: inherit` uses the model of your chat. To save more, set a cheaper model ID, e.g. `model: claude-sonnet-5-5` or `composer-2.5`. Some Cursor versions have ignored the subagent `model` field, so check which model ran in the chat.
+## Rules the analyst follows
+1. Sources are the requirement, solution design and Figma only. It never reads or cites source code, even if the code is in the workspace.
+2. It never guesses. Unclear or conflicting points come back to you as numbered concerns, and the report stays DRAFT until you answer.
+3. It asks which model to use before it starts, and uses that model for every later step in the chat.
+4. Figma is read only through the Figma MCP. If the MCP is not connected, it stops and asks you to connect it.
+
+## Flow
+1. `/analyze-req ...` asks you to pick a model.
+2. Phase 1: the subagent reads the sources, writes `qe-reports/<feature>-notes.md` and a draft report, and returns its concerns.
+3. You answer the concerns (by number, or "skip").
+4. Phase 2: the same subagent applies your answers from the notes file (no re-reading of sources) and marks the report FINAL.
+
+## Model choice: what Cursor can and cannot enforce
+- The skill launches the subagent with the model you picked, every time. Cursor lets the parent agent name a model when it launches a subagent.
+- The main chat itself always runs on the model in Cursor's model picker. An agent cannot change that, so set the picker yourself if you want the main chat on the same model.
+- Some Cursor versions have been reported to ignore the subagent model and run the parent's model instead. If you need to be sure, set the model picker to the same model; the subagent's `model: inherit` then gives the same result either way.
 
 ## Read-only option
 The subagent has `readonly: false` only so it can write the report file. If you set `readonly: true`, it cannot write, so it has to send the full report back to the main chat, which costs more tokens there.
