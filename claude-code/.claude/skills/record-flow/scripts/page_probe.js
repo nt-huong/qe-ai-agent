@@ -1,11 +1,16 @@
 'use strict';
 /*
- * Runs inside the recorded page. When the user clicks or focuses an element, it looks for
- * locators built from what is already on the page and keeps only those that match exactly
- * one element: the one in use. record_flow.js takes one of them when the recorder's own
- * locator is weak.
+ * Runs inside the recorded page. When the user clicks or focuses an element, it
+ * - looks for locators built from what is already on the page, and keeps only those that
+ *   match exactly one element: the one in use. They help when the recorder's locator is weak;
+ * - copies the page structure as it is at that moment, for locator_lab.js. The copy stays in
+ *   memory and has no scripts, styles or password values;
+ * - notes if the element can be clicked and if the click changed the page, to tell a click
+ *   from a text check.
+ *
+ * With helpersOnly it only returns its helper functions, which locator_lab.js uses too.
  */
-module.exports = function probe({ binding, testIds }) {
+module.exports = function probe({ binding, testIds, helpersOnly }) {
   const INTERACTIVE = 'button,select,input,[role=button],[role=checkbox],[role=radio],a,[role=link]';
   const OWN_ATTRIBUTES = ['name', 'aria-label', 'href', 'title', 'alt', 'placeholder', 'for', 'aria-controls'];
   const SKIPPED_DATA = /^data-(v-|react|radix|headlessui|bs-|state|toggle|index|key|focus|ng|testid$|test-id$|test$|qa$|cy$)/;
@@ -134,29 +139,126 @@ module.exports = function probe({ binding, testIds }) {
     ].slice(0, 6);
   }
 
-  // For the check in record_flow.js: '' if this is the clicked element, or a path to the clicked one.
-  let last;
-  Object.defineProperty(window, Symbol.for('huongRecorder'), { value: el => {
-    if (!last || !last.isConnected || last === el || last.contains(el) || last.getRootNode() !== document) return '';
-    let path = '';
-    for (let node = last; node.parentElement; node = node.parentElement)
-      path = ` > ${node.localName}:nth-child(${[...node.parentElement.children].indexOf(node) + 1})${path}`;
-    return `html${path}`;
-  } });
+  if (helpersOnly) return { classes, stable, clean, attributes, byClass };
 
+  // ---------- Copy of the page ----------
+
+  const VOID = /^(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/;
+  const DROPPED = /^(script|style|link|meta|noscript|template|title|base)$/;
+  const escape = text => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+
+  function copyPage(target) {
+    const out = [];
+    const visit = node => {
+      if (node.nodeType === Node.TEXT_NODE) { out.push(escape(node.data)); return; }
+      if (node.nodeType !== Node.ELEMENT_NODE || DROPPED.test(node.localName) || node.localName.startsWith('x-pw-')) return;
+      const style = getComputedStyle(node);
+      out.push('<', node.localName);
+      for (const { name, value } of node.attributes) {
+        if (/^(on|style$|srcset$|srcdoc$|autofocus$)/i.test(name) || !/^[\w:.-]+$/.test(name)) continue;
+        if (name === 'src' && node.localName !== 'img' || name === 'value' && node.type === 'password') continue;
+        out.push(` ${name}="${escape(value)}"`);
+      }
+      out.push(` style="display:${style.display};visibility:${style.visibility}"`);
+      if (node === target) out.push(' data-huong-item="0"');
+      out.push('>');
+      if (VOID.test(node.localName)) return;
+      if (node.shadowRoot) {
+        out.push('<template shadowrootmode="open">');
+        node.shadowRoot.childNodes.forEach(visit);
+        out.push('</template>');
+      }
+      if (!/^(iframe|textarea)$/.test(node.localName)) node.childNodes.forEach(visit);
+      out.push(`</${node.localName}>`);
+    };
+    visit(document.documentElement);
+    return `<!doctype html>${out.join('')}`;
+  }
+
+  // ---------- Click or text check ----------
+
+  const CLICKABLE = `${INTERACTIVE},textarea,label,summary,option,[onclick],[contenteditable=""],[contenteditable=true],[role=tab],[role=menuitem],[role=option],[role=switch],[role=combobox],[role=treeitem],[tabindex]:not([tabindex="-1"])`;
+  const RECORDER_CURSOR = 'data-pw-cursor';
+  const WATCH_MS = 700;
+  const NOISE_MS = 3000;
+  const noisy = new Map(); // element -> last time it changed by itself
+  let watching = null;
+
+  function clickable(el) {
+    for (let up = el; up; up = parentOf(up)) if (up.matches(CLICKABLE)) return 'yes';
+    // Changes inside a web component are not seen, so its text is not certain either.
+    return cursorOf(el) === 'pointer' || el.getRootNode() !== document ? 'maybe' : 'no';
+  }
+
+  // The recorder shows its own cursor over the page, so it is taken off for this reading.
+  function cursorOf(el) {
+    const shown = document.body && document.body.getAttribute(RECORDER_CURSOR);
+    if (shown) document.body.removeAttribute(RECORDER_CURSOR);
+    const { cursor } = getComputedStyle(el);
+    if (shown) document.body.setAttribute(RECORDER_CURSOR, shown);
+    return cursor;
+  }
+
+  // The text exactly under the pointer. Empty when the user clicked beside it.
+  function textAt(event, el) {
+    for (const node of el.childNodes) {
+      if (node.nodeType !== Node.TEXT_NODE || !clean(node.data)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const box of range.getClientRects())
+        if (event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom) return clean(el.textContent);
+    }
+    return '';
+  }
+
+  const observer = new MutationObserver(changes => {
+    const now = Date.now();
+    for (const { target, attributeName } of changes) {
+      const el = target.nodeType === Node.ELEMENT_NODE ? target : target.parentElement;
+      if (!el || el.localName.startsWith('x-pw-') || el === document.documentElement || attributeName === RECORDER_CURSOR) continue;
+      if (watching && !(now - noisy.get(el) < NOISE_MS)) watching.changed = true;
+      if (!watching) noisy.set(el, now);
+    }
+  });
+  const observe = () => observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  if (document.documentElement) observe(); else addEventListener('DOMContentLoaded', observe);
+
+  function watchEffect(token) {
+    const current = watching = { changed: false };
+    const url = location.href;
+    setTimeout(() => {
+      if (watching === current) watching = null;
+      window[binding]({ kind: 'effect', token, changed: current.changed || location.href !== url });
+    }, WATCH_MS);
+  }
+
+  // ---------- Events ----------
+
+  const now = Date.now.bind(Date); // kept, because a page can replace its clock
+  const secret = new WeakSet(); // still a password after "show password" makes it a text field
+  let last;
   function report(kind, event) {
-    let el = event.composedPath()[0];
+    const at = now();
+    const deepest = event.composedPath()[0];
+    let el = deepest;
+    for (const field of query('input[type=password]')) secret.add(field);
     if (!(el instanceof Element) || el.localName.startsWith('x-pw-')) return;
     // The recorder also moves up from an icon or text to the button around it.
     if (!el.matches('input,textarea,select'))
       for (let up = el; up; up = parentOf(up)) if (up.matches(INTERACTIVE)) { el = up; break; }
-    let candidates = [];
-    try { candidates = describe(el); } catch { /* keep the recorder's locator */ }
-    if (kind === 'pointer') last = el;
-    const words = [el.textContent.slice(0, 500), el.value, ...[...el.attributes].map(item => item.value), ...[...(el.labels || [])].map(item => item.textContent)];
-    window[binding]({ kind, tag: el.localName, candidates, words: el.type === 'password' ? '' : clean(words.join(' ')) });
+    if (kind === 'focus' && el === last) return; // the click on it was already reported
+    last = el;
+    const data = { kind, at, tag: el.localName, password: secret.has(el), candidates: [], token: `${Date.now()}-${Math.random()}` };
+    try { data.candidates = describe(el); } catch { /* keep the recorder's locator */ }
+    try { data.copy = copyPage(el); } catch { /* go on without the comparison */ }
+    if (kind === 'pointer') {
+      data.clickable = clickable(deepest);
+      data.text = textAt(event, deepest);
+      watchEffect(data.token);
+    }
+    window[binding](data);
   }
   addEventListener('pointerdown', event => report('pointer', event), true);
   addEventListener('focusin', event => report('focus', event), true);
-  addEventListener('keydown', () => window[binding]({ kind: 'key' }), true); // the time only, never the key
+  addEventListener('keydown', () => window[binding]({ kind: 'key', at: now() }), true); // the time only, never the key
 };

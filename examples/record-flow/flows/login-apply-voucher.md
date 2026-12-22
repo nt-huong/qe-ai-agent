@@ -31,5 +31,5 @@ To confirm: step 2, 4, 5.
 | 3 | Login | Fill | Password | `{{PASSWORD}}` |
 | 4 | Login | Click | Log in |  |
 | 5 | Vouchers | Expect visible | Vouchers heading |  |
-| 6 | Vouchers | Click | Apply SAVE20 |  |
+| 6 | Vouchers | Click | Apply voucher, voucherCode = "SAVE20" |  |
 | 7 | Vouchers | Click | Settings icon |  |

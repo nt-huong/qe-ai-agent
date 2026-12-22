@@ -70,13 +70,13 @@ Files: `agents/huong-write-testcases.md`, `skills/write-tsc-ui/`, `skills/write-
 /record-flow name=login url=https://test.example.com/login login=save
 /record-flow name=voucher-apply url=https://test.example.com/vouchers login=use testcase=UI-VOUCHER-003
 ```
-1. Pick the model, then do the flow in the browser. To record an expected result, use the visible, text or value button in the bar at the top of the page, then click the element.
-2. Close the browser. The subagent `huong-locator-recorder` suggests names, lists weak locators and summarizes the flow as test steps.
+1. Pick the model, then do the flow in the browser. To record an expected result, use the visible, text or value button in the bar at the top of the page, then click the element. You can also click a plain text to check it; inside a link or button use the text button.
+2. Close the browser. The subagent `huong-locator-recorder` suggests names, reusable values and text checks, lists weak locators and summarizes the flow as test steps.
 3. Confirm or correct them, and give the expected result where it says "To confirm" (or skip). The files are saved to `qe-automation/`:
 
 | File | Content |
 |---|---|
-| `locators.md` | One table per screen: element, locator, how it was found, quality, and the flows that use it. Shared by all flows, without duplicates. |
+| `locators.md` | One table per screen: element, locator, parameter, how it was found, quality, and the flows that use it. Shared by all flows, without duplicates. |
 | `flows/<name>.md` | Test steps with expected results, then every recorded step with the values you typed. |
 
 | Option | What it does |
@@ -90,23 +90,38 @@ Files: `agents/huong-write-testcases.md`, `skills/write-tsc-ui/`, `skills/write-
 | `overwrite` | Record a saved flow again |
 
 - **Needs** Node.js 20 or later (`node --version`) and Edge or Chrome. The first run installs `playwright-core` with npm into `.huong-recorder` in your user folder. It does not change your automation project.
-- **Passwords:** values from fields such as Password, PIN, OTP, and any field without a readable name are replaced before anything is written to disk or read by the model. Use `secret=` for other private fields.
+- **Passwords:** values from fields that the page marks as a password (in any language), fields such as PIN or OTP, and any field without a readable name are replaced before anything is written to disk or read by the model. Use `secret=` for other private fields.
 - **Saved logins** are in `qe-automation/.auth/`, which Git ignores. Do not share them: they give access to the account.
 - **Expected results** come only from checks you mark, from what the recording shows (a new screen, tab or download) or from you. What the recording shows is what the app did, so check it against the requirement.
+- **After you close the browser**, the script needs a few seconds to test the locators on copies of the pages. The copies stay in memory and are not saved or sent anywhere.
 - Use a test environment, because every click is real. Only elements you use or check are saved.
+
+### Reusable locators and text checks
+When you use an element that has similar ones on the page (a product card, a table row, a date), the script compares them. The part that stays the same is kept and the part that changes becomes a parameter:
+
+| Element | Locator | Parameter |
+|---|---|---|
+| Edit user | `getByRole('row').filter({ has: page.getByText(userName, { exact: true }) }).getByRole('button', { name: 'Edit' })` | userName, for example "Anna" |
+| Calendar day | `getByRole('button', { name: day, exact: true })` | day, for example "15" |
+
+- The locator is tried with the value of every similar element on the page, up to 12. It is kept only if each value finds its own element and nothing else. You confirm the parameter names before saving.
+- The flow file shows the recorded value, for example `Edit user, userName = "Anna"`.
+- If there is only one such element on the page, there is nothing to compare, so the normal locator is saved. Numbers in it are left open where possible, for example `/^Cart \(\d+\)$/`.
+- A click on plain text that changes nothing on the page is saved as `Expect text`. Its locator avoids the text itself where the page allows it. If the script is not sure, you choose: check, click or skip.
+- No rule depends on a site, language or currency.
 
 ### How a locator is chosen
 1. Test ID (`data-testid`, `data-test-id`, `data-test`, `data-qa`, `data-cy`), then role with name, placeholder, label, alt text, text, title, and CSS last. The first one that matches only one element is used.
 2. If that is still weak (page layout, position, or an element without a name), the script looks at the page for something better: a stable attribute such as `name` or `href`, a distinctive id, class or icon such as `icon-gear`, then the card, row or section around the element. Generated classes such as `css-1ab9` are skipped.
 3. A better locator is used only if, at the moment you click, it matches exactly one element and that is the one you clicked. If there is none, the locator is marked Weak and you see it before saving.
 
-`Check` means it works now but could break if that text, number, id or class changes.
+`Check` means it works now but could break if that text, number, id or class changes. A locator with a fixed price, quantity or other number in it is never marked Good.
 
 For `getByTestId` to work in your tests, put the same names in `playwright.config`:
 ```
 use: { testIdAttribute: 'data-testid,data-test-id,data-test,data-qa,data-cy' }
 ```
-A list of names was tested with Playwright 1.66. With an older version, use one name here and `testid=` with the same name when you record.
+A list of names was tested with Playwright 1.66. With an older version, use one name here and `testid=` with the same name when you record. Some locators use the `description` option of `getByRole`; if your Playwright version does not know it, update Playwright.
 
 Files: `agents/huong-locator-recorder.md` and `skills/record-flow/`. A sample of both saved files is in the repo's `examples/record-flow/`.
 

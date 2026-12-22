@@ -18,12 +18,14 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const probe = require('./page_probe.js');
+const { analyzeActions, VALUE } = require('./locator_lab.js');
 
 // Pinned: the recorder is driven through parts of Playwright that are not a documented API.
 const PLAYWRIGHT_VERSION = '1.66.1';
 const TEST_IDS = 'data-testid,data-test-id,data-test,data-qa,data-cy';
-const LOCATOR_HEADER = ['Element', 'Locator', 'Found by', 'Quality', 'Used in'];
+const LOCATOR_HEADER = ['Element', 'Locator', 'Parameter', 'Found by', 'Quality', 'Used in'];
 const TO_CONFIRM = 'To confirm';
+const NUMBER = 'Check: contains a number that may change';
 const FRAME_END = 'internal:control=enter-frame >> ';
 const SECRET_FIELD = new RegExp(
   ['password', 'passcode', 'passphrase', 'passwd', '\\bpass\\b', '\\bpwd', '\\bpin\\b', '\\botp', 'one[ -]?time',
@@ -83,13 +85,13 @@ function loadPlaywright() {
     console.log(`Installing the Playwright recorder ${PLAYWRIGHT_VERSION} (first run only)...`);
     fs.mkdirSync(home, { recursive: true });
     fs.writeFileSync(path.join(home, 'package.json'), '{"private":true}\n');
-    // npm is a .cmd file on Windows, which only starts through the shell. All arguments are fixed.
-    const result = spawnSync('npm', ['install', '--no-audit', '--no-fund', `playwright-core@${PLAYWRIGHT_VERSION}`],
-      { cwd: home, stdio: ['ignore', 'ignore', 'inherit'], shell: process.platform === 'win32' });
+    // npm is a .cmd file on Windows, which only starts through the shell. The command is fixed.
+    const result = spawnSync(`npm install --no-audit --no-fund playwright-core@${PLAYWRIGHT_VERSION}`,
+      { cwd: home, stdio: ['ignore', 'ignore', 'inherit'], shell: true });
     if (result.status !== 0) throw new UserError('Could not install playwright-core with npm. Check the network or npm registry settings.');
   }
-  const { chromium, devices } = require(core);
-  return { chromium, devices, iso: require(path.join(core, 'lib', 'coreBundle.js')).iso };
+  const { chromium, devices, selectors } = require(core);
+  return { chromium, devices, selectors, iso: require(path.join(core, 'lib', 'coreBundle.js')).iso };
 }
 
 function checkDevice(device, devices) {
@@ -99,7 +101,8 @@ function checkDevice(device, devices) {
 }
 
 // Everything stays in memory: typed passwords are never written to a file.
-async function runRecorder(options, paths, { chromium, devices, iso }) {
+async function runRecorder(options, paths, playwright) {
+  const { chromium, devices } = playwright;
   const channel = options.browser || (process.platform === 'win32' ? 'msedge' : 'chrome');
   const testIds = options['test-id'] || TEST_IDS;
   const contextOptions = options.device ? { ...devices[options.device] } : {};
@@ -113,10 +116,10 @@ async function runRecorder(options, paths, { chromium, devices, iso }) {
     }
   }
 
+  const launchOptions = { channel: channel === 'chromium' ? undefined : channel, executablePath: process.env.HUONG_RECORDER_EXECUTABLE || undefined };
   let browser;
   try {
-    browser = await chromium.launch({ headless: false, handleSIGINT: false, handleSIGTERM: false,
-      channel: channel === 'chromium' ? undefined : channel, executablePath: process.env.HUONG_RECORDER_EXECUTABLE || undefined });
+    browser = await chromium.launch({ ...launchOptions, headless: false, handleSIGINT: false, handleSIGTERM: false });
   } catch (error) {
     throw new UserError(`The browser did not start.\n${error.message.split('\n').slice(0, 4).join('\n')}`);
   }
@@ -134,16 +137,20 @@ async function runRecorder(options, paths, { chromium, devices, iso }) {
 
   const actions = [];
   const visits = []; // pages opened while recording
-  const probes = new Map(); // page guid -> last probe of each kind
+  const probes = []; // what the page reported, with the time of each event
   const binding = '__huongRecorder';
-  await context.exposeBinding(binding, ({ page, frame }, data) => {
-    data.frame = frame;
-    data.at = Date.now();
-    probes.set(page._guid, { ...probes.get(page._guid), [data.kind]: data, ...(data.kind === 'pointer' ? { focus: data } : {}) });
+  const clicks = new Map(); // token -> pointer probe
+  await context.exposeBinding(binding, ({ page }, data) => {
+    if (data.kind === 'effect') {
+      if (clicks.has(data.token)) clicks.get(data.token).changed = data.changed;
+      return;
+    }
+    data.pageGuid = page._guid;
+    if (data.kind === 'pointer') clicks.set(data.token, data);
+    probes.push(data);
   });
   await context.addInitScript(probe, { binding, testIds: testIds.split(',') });
-  const checks = [];
-  collectActions(recorder, actions, probes, entry => checks.push(checkElement(entry, context, iso).catch(() => {})));
+  collectActions(recorder, actions);
 
   let finishing;
   const finish = () => finishing = finishing || (async () => {
@@ -169,8 +176,11 @@ async function runRecorder(options, paths, { chromium, devices, iso }) {
   });
   await closed;
   if (finishing) await finishing.catch(() => {});
-  await Promise.all(checks);
+  assignProbes(actions, probes);
   assignVisits(actions, visits);
+  console.log('CHECKING: testing the locators on copies of the pages you used...');
+  await analyzeActions(actions, { ...playwright, testIds, launchOptions })
+    .catch(error => console.log(`WARNING: similar elements could not be compared: ${error.message.split('\n')[0]}`));
   return actions;
 }
 
@@ -181,7 +191,7 @@ async function findRecorder(context) {
   return recorder && typeof recorder.on === 'function' ? recorder : null;
 }
 
-function collectActions(recorder, actions, probes, onPointerAction) {
+function collectActions(recorder, actions) {
   recorder.on('actionAdded', ({ pageGuid, action, signals }) => {
     const last = actions[actions.length - 1];
     const entry = { ...action, pageGuid, signals: [...(signals || [])] };
@@ -189,13 +199,8 @@ function collectActions(recorder, actions, probes, onPointerAction) {
       last.text = action.text; // the recorder reports a fill again for every key
       return;
     }
-    const seen = probes.get(pageGuid) || {};
-    entry.probe = ['fill', 'press', 'select', 'setInputFiles'].includes(action.name) ? seen.focus : seen.pointer;
-    // A click can be reported after the page it opened, so use the time of the click itself.
-    const trigger = action.name === 'press' ? seen.key : ['click', 'check', 'uncheck'].includes(action.name) ? seen.pointer : null;
-    entry.at = trigger ? trigger.at : Date.now();
+    entry.at = Date.now();
     actions.push(entry);
-    if (action.selector && entry.probe && entry.probe === seen.pointer) onPointerAction(entry);
   });
   recorder.on('signalAdded', ({ pageGuid, signal }) => {
     const last = actions.filter(item => item.pageGuid === pageGuid).pop();
@@ -203,21 +208,18 @@ function collectActions(recorder, actions, probes, onPointerAction) {
   });
 }
 
-// The recorder sometimes keeps the element from just before a pop-up opened. Compare its
-// locator with the element that was really clicked, and correct it if they differ.
-async function checkElement(entry, context, iso) {
-  const page = context.pages().find(item => item._guid === entry.pageGuid);
-  const { frame, words: seenText } = entry.probe;
-  const target = page.locator(entry.selector);
-  if (await target.count() !== 1) return; // the click changed the page, so this cannot be compared
-  const path = await target.evaluate(el => {
-    const last = window[Symbol.for('huongRecorder')];
-    return last ? last(el) : '';
-  }, undefined, { timeout: 2000 });
-  if (!path) return;
-  const name = readableName(JSON.parse(iso.asLocator('jsonl', entry.selector))).toLowerCase();
-  if (name && seenText.toLowerCase().includes(name)) return; // the text changed after the click
-  entry.selector = (await frame.locator(path).normalize())._selector;
+// The recorder's report and the page's report of one click can arrive in any order, so they are
+// matched by the time of the event in the page.
+function assignProbes(actions, probes) {
+  const sorted = [...probes].sort((a, b) => a.at - b.at);
+  for (const action of actions) {
+    const last = (...kinds) => sorted.filter(item => item.pageGuid === action.pageGuid && item.at <= action.at && kinds.includes(item.kind)).pop();
+    const typed = ['fill', 'press', 'select', 'setInputFiles'].includes(action.name);
+    action.probe = typed ? last('focus', 'pointer') : last('pointer');
+    // A click can be reported after the page it opened, so use the time of the click itself.
+    const trigger = action.name === 'press' ? last('key') : ['click', 'check', 'uncheck'].includes(action.name) ? last('pointer') : null;
+    if (trigger) action.at = trigger.at;
+  }
 }
 
 async function notePage(page, visits) {
@@ -261,6 +263,16 @@ function readableName(locator) {
   return found.replace(/\s+/g, ' ').trim();
 }
 
+// The visible texts a locator depends on. Test IDs and CSS are not among them.
+function literals(locator) {
+  const found = [];
+  for (let part = locator; part; part = part.next) {
+    if (part.kind === 'role') found.push(part.options.name, part.options.description);
+    else if (['text', 'label', 'placeholder', 'alt', 'title', 'has-text'].includes(part.kind)) found.push(part.body);
+  }
+  return found.filter(text => typeof text === 'string');
+}
+
 function rateLocator(locator, code) {
   let position = false;
   let layout = false;
@@ -271,7 +283,7 @@ function rateLocator(locator, code) {
     if (part.kind === 'has-text') nearbyText = true;
     if (part.next && part.kind === 'default' && ['frame', 'has-text'].includes(part.next.kind)) continue;
     if (part.kind === 'default') {
-      if (/^#[A-Za-z][\w-]*$/.test(part.body)) elementId = true;
+      if (/^#[A-Za-z][\w-]*$|^\[id=/.test(part.body)) elementId = true;
       else if (!/^\[[\w-]+="[^"]+"\]$|^\w+\[name="[^"]+"\]$/.test(part.body)) layout = true;
     }
   }
@@ -281,7 +293,7 @@ function rateLocator(locator, code) {
   if (code.includes('/^$/')) return 'Weak: element has no name';
   if (nearbyText) return 'Check: depends on nearby text';
   if (last.kind === 'role' && !(last.options || {}).name) return 'Weak: element has no name';
-  if (/\d{3,}|\(\d+\)/.test(code)) return 'Check: contains a number that may change';
+  if (literals(locator).some(text => /\d/.test(text)) || /\d{3,}/.test(code)) return NUMBER;
   if (last.kind === 'text') return 'Check: breaks if the text changes';
   if (elementId) return 'Check: uses the element id';
   return 'Good';
@@ -293,8 +305,10 @@ function chooseLocator(action, iso) {
   const locator = parse(action.selector);
   const code = iso.asLocator('javascript', action.selector);
   const quality = rateLocator(locator, code);
+  if (action.fixed) return { selector: action.fixed.code, ...action.fixed };
   const own = { selector: action.selector, code, quality, foundBy: foundBy(locator) };
-  const numberInName = quality === 'Check: contains a number that may change';
+  if (action.textCheck && own.foundBy === 'Text') own.quality = 'Check: found by its own text';
+  const numberInName = quality === NUMBER;
   if (!action.probe || !(quality.startsWith('Weak') || numberInName)) return own;
   const last = lastPart(locator);
   if (last.kind === 'default' && /^[a-z][a-z0-9]*$/.test(last.body) && last.body !== action.probe.tag) return own;
@@ -415,7 +429,7 @@ function buildDraft(actions, options, iso) {
     if (!value || hidden.has(value)) continue;
     const name = read(action);
     // A field without a readable name could be a password field.
-    if (!name || isSecret(name)) hidden.set(value, placeholder(name, usedNames));
+    if (!name || isSecret(name) || (action.probe && action.probe.password)) hidden.set(value, placeholder(name, usedNames));
   }
   const hide = text => {
     if (hidden.has(text)) return hidden.get(text);
@@ -431,16 +445,22 @@ function buildDraft(actions, options, iso) {
       const url = cleanUrl(action.url);
       step.value = hide(url.origin === baseUrl ? url.path : url.origin + url.path);
     }
+    if (action.textCheck) Object.assign(step, textCheck(action, hide));
     if (action.selector) {
       const chosen = chooseLocator(action, iso);
-      if (!idBySelector.has(chosen.selector)) {
+      // The same fixed locator with another value is another element, for example the price of a second product.
+      const key = `${chosen.selector}|${action.pattern ? action.pattern.code + action.pattern.value : ''}`;
+      if (!idBySelector.has(key)) {
         const id = `E${idBySelector.size + 1}`;
-        idBySelector.set(chosen.selector, id);
+        idBySelector.set(key, id);
         const safeCode = hide(chosen.code);
         elements[id] = { name: hide(read(action)), locator: safeCode, foundBy: chosen.foundBy,
           quality: safeCode === chosen.code ? chosen.quality : 'Weak: contained a hidden value' };
+        const { pattern } = action;
+        if (pattern && hide(pattern.code + pattern.value) === pattern.code + pattern.value)
+          elements[id].pattern = { locator: pattern.code, value: pattern.value, tested: pattern.tested, foundBy: pattern.foundBy };
       }
-      step.element = idBySelector.get(chosen.selector);
+      step.element = idBySelector.get(key);
     }
     const tab = pages.get(action.pageGuid);
     if (tab > 1) step.tab = tab;
@@ -452,10 +472,21 @@ function buildDraft(actions, options, iso) {
       const url = cleanUrl(action.pageAfter.url);
       step.pageAfter = hide(`${url.origin === baseUrl ? url.path : url.origin + url.path} "${action.pageAfter.title}"`);
     }
+    const before = steps[steps.length - 1];
+    // Clicking the same text again checks nothing new.
+    if (before && step.kind && step.kind === before.kind && step.element === before.element && step.text === before.text) continue;
     steps.push(step);
   }
   return { flow: options.name, testcase: options.testcase || '', baseUrl, device: options.device || '',
     login: options.login === 'use' ? 'saved login' : '', recorded: today(), hidden: [...hidden.values()], steps, elements };
+}
+
+// A click on plain text that changed nothing is a check of that text. In doubt, the user decides.
+function textCheck({ probe: { clickable, text, changed }, signals }, hide) {
+  if (describeSignals(signals).length) return {};
+  if (!text) return { kind: 'ask', why: 'clicked beside the text or on an empty area' };
+  if (clickable === 'no' && !changed) return { kind: 'check', text: hide(text) };
+  return { kind: 'ask', text: hide(text), why: changed ? 'plain text, but the page changed' : 'looks clickable, but nothing changed' };
 }
 
 function today() {
@@ -489,23 +520,24 @@ function readLocators(file) {
     if (!line.trim().startsWith('|')) { screen.notes.push(line); return; }
     const cells = splitRow(line);
     if (cells.every(item => /^:?-+:?$/.test(item)) || cells.join('|') === LOCATOR_HEADER.join('|')) return;
-    if (cells.join('|') === 'Element|Locator|Quality|Used in') { screen.old = true; return; }
-    if (screen.old) cells.splice(2, 0, ''); // written before the "Found by" column
+    // Files written before the "Parameter" and "Found by" columns.
+    if (/^Element\|Locator\|(Found by\|)?Quality\|Used in$/.test(cells.join('|'))) { screen.missing = LOCATOR_HEADER.length - cells.length; return; }
+    if (screen.missing) cells.splice(2, 0, ...Array(screen.missing).fill(''));
     if (cells.length !== LOCATOR_HEADER.length)
       throw new UserError(`${path.basename(file)} line ${index + 1}: expected the columns ${LOCATOR_HEADER.join(', ')}`);
-    screen.rows.push({ name: cells[0], locator: cells[1].replace(/^`+\s?|\s?`+$/g, ''), foundBy: cells[2], quality: cells[3],
-      flows: cells[4].split(',').map(item => item.trim()).filter(item => item && item !== '-') });
+    screen.rows.push({ name: cells[0], locator: cells[1].replace(/^`+\s?|\s?`+$/g, ''), parameter: cells[2] === '-' ? '' : cells[2], foundBy: cells[3], quality: cells[4],
+      flows: cells[5].split(',').map(item => item.trim()).filter(item => item && item !== '-') });
   });
   return screens;
 }
 
 function writeLocators(file, screens) {
-  const out = ['# Locators', '', 'Updated by /record-flow. You can edit names, locators and quality here. Keep the five columns.', ''];
+  const out = ['# Locators', '', 'Updated by /record-flow. You can edit names, locators and quality here. Keep the six columns.', ''];
   for (const screen of screens) {
     out.push(`## ${screen.name}`, '', ...screen.notes, ...(screen.notes.length ? [''] : []));
-    out.push(`| ${LOCATOR_HEADER.join(' | ')} |`, '| --- | --- | --- | --- | --- |');
+    out.push(`| ${LOCATOR_HEADER.join(' | ')} |`, '| --- | --- | --- | --- | --- | --- |');
     for (const row of screen.rows)
-      out.push(`| ${cell(row.name)} | ${codeCell(row.locator)} | ${cell(row.foundBy || '-')} | ${cell(row.quality)} | ${row.flows.join(', ') || '-'} |`);
+      out.push(`| ${cell(row.name)} | ${codeCell(row.locator)} | ${cell(row.parameter || '-')} | ${cell(row.foundBy || '-')} | ${cell(row.quality)} | ${row.flows.join(', ') || '-'} |`);
     out.push('');
   }
   writeFile(file, out.join('\n'));
@@ -515,6 +547,16 @@ function writeFile(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(`${file}.tmp`, text);
   fs.renameSync(`${file}.tmp`, file);
+}
+
+const RESERVED = /^(page|name|description|exact|level|has|hasText|filter|locator|nth|getBy\w+|contentFrame|true|false|null|new|this|class|default|delete|function|return|var|let|const|in|of|if|for|do|case|switch|enum|import|export|void|with|typeof|undefined)$/;
+
+const parameterName = ({ parameter }) => (/^[A-Za-z]\w*/.exec(parameter || '') || [''])[0];
+
+// The locator with its parameter name taken out, so that two names for one pattern still match.
+function withoutName(row) {
+  const name = parameterName(row);
+  return name ? row.locator.replace(new RegExp(`(?<![\\w'"])${name}(?![\\w'"])`, 'g'), VALUE) : row.locator;
 }
 
 const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -541,14 +583,21 @@ async function record(options) {
 
   const known = readLocators(paths.locators);
   for (const element of Object.values(draft.elements)) {
-    const matches = known.flatMap(screen => screen.rows.filter(row => row.locator === element.locator).map(row => ({ screen: screen.name, name: row.name })));
+    const matches = known.flatMap(screen => screen.rows
+      .filter(row => row.locator === element.locator || (element.pattern && withoutName(row) === element.pattern.locator))
+      .map(row => ({ screen: screen.name, name: row.name, ...(row.parameter ? { parameter: row.parameter } : {}) })));
     if (matches.length) element.known = matches;
   }
   makePrivateDir(path.dirname(paths.draft));
   writeFile(paths.draft, compactJson(draft));
   const names = {
     screens: [{ name: '', from: 1, to: draft.steps.length }],
-    elements: Object.fromEntries(Object.entries(draft.elements).map(([id, item]) => [id, item.known ? item.known[0].name : item.name])),
+    elements: Object.fromEntries(Object.entries(draft.elements).map(([id, item]) => [id, item.known ? item.known[0].name : /\d/.test(item.name) ? '' : item.name])),
+    // Reusable locators: the name of the changing value, or "" to keep the locator fixed.
+    parameters: Object.fromEntries(Object.entries(draft.elements).filter(([, item]) => item.pattern)
+      .map(([id, item]) => [id, item.known ? parameterName(item.known[0]) : ''])),
+    // What a click on text was: "check", "click" or "skip".
+    clicks: Object.fromEntries(draft.steps.filter(step => step.kind).map(step => [step.n, step.kind === 'check' ? 'check' : ''])),
     replace: [],
     title: '',
     summary: [{ from: 1, to: draft.steps.length, step: '', expected: '', source: '' }],
@@ -557,6 +606,7 @@ async function record(options) {
   const count = word => Object.values(draft.elements).filter(item => item.quality.startsWith(word)).length;
   console.log(`DRAFT: ${rel(paths.draft)}\nNAMES: ${rel(paths.names)}`);
   console.log(`STEPS: ${draft.steps.length}  ELEMENTS: ${Object.keys(draft.elements).length}  WEAK: ${count('Weak')}  CHECK: ${count('Check')}  HIDDEN VALUES: ${draft.hidden.length}`);
+  console.log(`REUSABLE: ${Object.values(draft.elements).filter(item => item.pattern).length}  TEXT CHECKS: ${draft.steps.filter(step => step.kind === 'check').length}  TO ASK: ${draft.steps.filter(step => step.kind === 'ask').length}`);
 }
 
 // One line per step and element, so the agent reads as little as possible.
@@ -580,8 +630,35 @@ function readJson(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); } catch (error) { throw new UserError(`${rel(file)} is not valid JSON: ${error.message}`); }
 }
 
-function checkNames(draft, names) {
+function patternQuality(locator, tested) {
+  if (tested === 1) return 'Check: tested with one value';
+  const depends = /\.nth\(/.test(locator) ? 'column order' : /locator\('[^']*\.[A-Za-z]/.test(locator) ? 'a class name' : '';
+  return depends ? `Check: depends on ${depends}, tested with ${tested} values` : `Good: tested with ${tested} values`;
+}
+
+// Turn the confirmed answers into the final steps and elements.
+function applyAnswers(draft, names) {
   const problems = [];
+  for (const step of draft.steps) {
+    if (!step.kind) continue;
+    const answer = (names.clicks || {})[step.n];
+    if (!['check', 'click', 'skip'].includes(answer)) problems.push(`step ${step.n} (${step.why || step.text}): say check, click or skip`);
+    if (answer === 'check' && step.text) Object.assign(step, { action: 'Expect text', value: step.text });
+    if (answer === 'check' && !step.text) step.action = 'Expect visible';
+    if (answer === 'skip') step.skipped = true;
+  }
+  for (const [id, element] of Object.entries(draft.elements)) {
+    const name = element.pattern && (names.parameters || {})[id];
+    if (!name) continue;
+    const { locator, value, tested, foundBy: by } = element.pattern;
+    Object.assign(element, { template: locator, locator: locator.split(VALUE).join(name), value: `${name} = "${value}"`, parameter: `${name}, for example "${value}"`,
+      foundBy: by, quality: patternQuality(locator, tested) });
+  }
+  return problems;
+}
+
+function checkNames(draft, names) {
+  const problems = applyAnswers(draft, names);
   const screenOf = new Map();
   for (const screen of names.screens || []) {
     if (!screen.name || !screen.name.trim()) problems.push(`screen for steps ${screen.from}-${screen.to} has no name`);
@@ -591,8 +668,12 @@ function checkNames(draft, names) {
     }
   }
   for (const step of draft.steps) if (!screenOf.has(step.n)) problems.push(`step ${step.n} has no screen`);
-  for (const id of Object.keys(draft.elements))
+  const inUse = new Set(draft.steps.filter(step => !step.skipped).map(step => step.element));
+  for (const id of Object.keys(draft.elements).filter(item => inUse.has(item)))
     if (!((names.elements || {})[id] || '').trim()) problems.push(`${id} (${draft.elements[id].locator}) has no name`);
+  for (const [id, name] of Object.entries(names.parameters || {}))
+    if (name && !/^[a-z][A-Za-z0-9]*$/.test(name)) problems.push(`parameter "${name}" for ${id} must look like productName`);
+    else if (RESERVED.test(name)) problems.push(`parameter "${name}" for ${id} is a word used in Playwright or JavaScript, so choose a longer name`);
   checkSummary(draft, names, problems);
   if (problems.length) throw new UserError(`NAMES: ${problems.join('\nNAMES: ')}`);
   return screenOf;
@@ -607,7 +688,8 @@ function checkSummary(draft, names, problems) {
     if (item.from !== next || !(item.to >= item.from) || item.to > draft.steps.length) problems.push(`${range} does not continue from step ${next}`);
     next = item.to + 1;
     if (!(item.step || '').trim()) problems.push(`${range} has no step text`);
-    const steps = draft.steps.filter(step => step.n >= item.from && step.n <= item.to);
+    const steps = draft.steps.filter(step => step.n >= item.from && step.n <= item.to && !step.skipped);
+    if (!steps.length && item.source !== 'none') problems.push(`${range}: all of these steps are skipped, so add them to another range`);
     const checked = steps.some(step => step.action.startsWith('Expect'));
     const seen = steps.some(step => step.action === 'Open' || step.headingAfter || step.pageAfter || step.note);
     if (!['check', 'recording', 'user', 'none'].includes(item.source)) problems.push(`${range}: source must be check, recording, user or none`);
@@ -641,7 +723,7 @@ function save(options) {
 
   for (const screen of screens) for (const row of screen.rows) row.flows = row.flows.filter(flow => flow !== draft.flow);
   for (const step of draft.steps) {
-    if (!step.element) continue;
+    if (!step.element || step.skipped) continue;
     const screenName = screenOf.get(step.n);
     const key = `${screenName}|${step.element}`;
     if (finalName.has(key)) continue;
@@ -650,10 +732,12 @@ function save(options) {
     let screen = screens.find(item => same(item.name, screenName));
     if (!screen) { screen = { name: screenName, rows: [], notes: [] }; screens.push(screen); }
     savedScreen.set(screenName, screen.name);
-    const byLocator = screen.rows.find(row => row.locator === element.locator);
+    const byLocator = screen.rows.find(row => row.locator === element.locator
+      || (element.template && withoutName(row) === element.template && (same(row.name, name) || parameterName(row) === parameterName(element))));
     const byName = screen.rows.find(row => same(row.name, name));
     let row = byLocator;
     if (row) {
+      if (element.value && row.parameter) element.value = element.value.replace(/^\w+/, parameterName(row));
       if (!row.foundBy) row.foundBy = element.foundBy;
       stats.reused++; // keeps its saved name, because other flows refer to it
     } else if (byName) {
@@ -663,10 +747,10 @@ function save(options) {
         continue;
       }
       row = byName;
-      Object.assign(row, { locator: element.locator, foundBy: element.foundBy, quality: element.quality });
+      Object.assign(row, { locator: element.locator, parameter: element.parameter, foundBy: element.foundBy, quality: element.quality });
       stats.replaced++;
     } else {
-      row = { name, locator: element.locator, foundBy: element.foundBy, quality: element.quality, flows: [] };
+      row = { name, locator: element.locator, parameter: element.parameter, foundBy: element.foundBy, quality: element.quality, flows: [] };
       screen.rows.push(row);
       stats.added++;
     }
@@ -682,11 +766,13 @@ function save(options) {
   if (draft.login) out.push(`- Starts with: ${draft.login}`);
   if (draft.hidden.length) out.push(`- Hidden values to provide: ${draft.hidden.map(item => `\`${item}\``).join(', ')}`);
   out.push('- Locators: [locators.md](../locators.md)', '', '## Test steps', '', ...summaryLines(names), '', '## Recorded steps', '', '| Step | Screen | Action | Element | Value |', '| --- | --- | --- | --- | --- |');
+  let number = 0;
   for (const step of draft.steps) {
+    if (step.skipped) continue;
     const screen = screenOf.get(step.n);
     const notes = [step.tab ? `tab ${step.tab}` : '', step.note || ''].filter(Boolean).join(', ');
-    const element = step.element ? finalName.get(`${screen}|${step.element}`) : '';
-    out.push(`| ${step.n} | ${cell(savedScreen.get(screen) || screen)} | ${step.action}${notes ? ` (${notes})` : ''} | ${cell(element)} | ${step.value ? codeCell(step.value) : ''} |`);
+    const element = step.element ? [finalName.get(`${screen}|${step.element}`), draft.elements[step.element].value].filter(Boolean).join(', ') : '';
+    out.push(`| ${++number} | ${cell(savedScreen.get(screen) || screen)} | ${step.action}${notes ? ` (${notes})` : ''} | ${cell(element)} | ${step.value ? codeCell(step.value) : ''} |`);
   }
   writeLocators(paths.locators, screens);
   writeFile(paths.flow, out.join('\n') + '\n');
