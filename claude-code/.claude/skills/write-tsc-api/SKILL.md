@@ -23,6 +23,7 @@ Input: $ARGUMENTS
    python .claude/skills/write-tsc-shared/md_to_html.py <file.md>
    python .claude/skills/write-tsc-shared/md_to_xlsx.py <file.md>
    ```
+   - If the scripts are in the user folder, run them with its full path in quotes, never `~`: on Windows `"C:\Users\<name>\.claude\skills\write-tsc-shared\md_to_html.py"` (get the folder from `$env:USERPROFILE`), on macOS/Linux `"$HOME/.claude/skills/write-tsc-shared/md_to_html.py"`.
    - On `ERROR` or `WARNING` lines, launch the subagent with the same model and `MODE API, FIX`, the file path and those lines, then run both scripts again. Do this at most twice, then show what is left.
    - If Python is not installed, say so, give the two commands to run later, and still deliver the .md. Do not write the .html or .xlsx by hand.
 8. Show the subagent's final summary as is, and link the .md, .html and .xlsx. Do not repeat the test cases in chat.

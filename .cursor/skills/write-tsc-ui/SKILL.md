@@ -22,6 +22,7 @@ Input after `/write-tsc-ui` (free text, any order): `report=<analysis file> req=
    python .cursor/skills/write-tsc-shared/md_to_html.py <file.md>
    python .cursor/skills/write-tsc-shared/md_to_xlsx.py <file.md>
    ```
+   - If the scripts are in the user folder, run them with its full path in quotes, never `~`: on Windows `"C:\Users\<name>\.cursor\skills\write-tsc-shared\md_to_html.py"` (get the folder from `$env:USERPROFILE`), on macOS/Linux `"$HOME/.cursor/skills/write-tsc-shared/md_to_html.py"`.
    - On `ERROR` or `WARNING` lines, resume the subagent with `FIX` + those lines, then run both scripts again. Do this at most twice, then show what is left.
    - If Python is not installed, say so, give the two commands to run later, and still deliver the .md. Do not write the .html or .xlsx by hand.
 8. Show the subagent's final summary as is, and link the .md, .html and .xlsx. Do not repeat the test cases in chat.
