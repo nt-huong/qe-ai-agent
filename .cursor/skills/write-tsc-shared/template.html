@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Test cases</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f4f6;color:#1d1d1f;font:14px/1.5 Inter,"Segoe UI",system-ui,sans-serif}
+.wrap{display:grid;grid-template-columns:270px minmax(0,1fr);min-height:100vh}
+aside{background:#fff;border-right:1px solid #dcdce2;padding:24px 16px;position:sticky;top:0;height:100vh;overflow:auto}
+h1{font-size:22px;line-height:1.2;margin:0 0 4px}h2{font-size:24px;line-height:1.2;margin:0}
+.muted{color:#66666c;font-size:13px}
+.lab{font-size:13px;font-weight:600;color:#66666c;margin:26px 0 10px}
+.sec{display:flex;gap:12px;width:100%;text-align:left;border:1px solid #e3e3e8;border-radius:12px;padding:11px 12px;margin-bottom:8px;background:#fff}
+.sec>span{min-width:0;overflow-wrap:anywhere}
+.sec:hover{background:#f2f7fe}.sec b{display:block}
+.sec i{font-style:normal;flex:none;width:26px;height:26px;border-radius:13px;background:#e4f0fd;color:#0058b8;font-weight:600;font-size:13px;display:grid;place-items:center}
+.sec[aria-current=true]{background:#f2f7fe;border-color:#0068d6;box-shadow:inset 0 0 0 1px #0068d6}.sec[aria-current=true] i{background:#0068d6;color:#fff}
+main{padding:24px}
+.panel{background:#e9e9ee;border-radius:14px;padding:16px 18px;margin-bottom:20px}
+.track{display:flex;height:10px;border-radius:5px;background:#d6d6dc;overflow:hidden;margin:10px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row+.row{margin-top:12px}
+.pill{border-radius:20px;padding:2px 10px;font-size:12px;font-weight:600;white-space:nowrap}
+[data-v="Not run"]{background:#f4f4f6;color:#55555b}[data-v=Pass]{background:#dff3e4;color:#17592b}[data-v=Fail]{background:#fde5e5;color:#a3101f}[data-v=Blocked]{background:#ffeccc;color:#744600}[data-v=Skipped]{background:#dedee5;color:#4c4c52}
+input,select,button{font:inherit;color:inherit;background:#fff;border:1px solid #c9c9d0;border-radius:10px;padding:7px 12px}
+button{cursor:pointer}.row button{border-radius:20px;font-weight:500}.row button:hover{background:#f4f4f6}
+.row button.main{background:#0068d6;border-color:#0068d6;color:#fff}.row button.main:hover{background:#0058b8}
+#q{flex:1;min-width:180px}
+:focus-visible{outline:2px solid #0068d6;outline-offset:2px}
+.sheet{background:#fff;border:1px solid #dcdce2;border-radius:12px;overflow:hidden}
+.top{display:flex;gap:12px;align-items:baseline;padding:18px 20px}
+.scroll{overflow:auto;max-height:calc(100vh - 120px)}
+table{border-collapse:separate;border-spacing:0;width:100%}
+.cases{min-width:1660px}
+th{position:sticky;top:0;z-index:1;background:#eeeef2;text-align:left;font-size:13px;padding:9px 12px;border-top:1px solid #dcdce2;border-bottom:1px solid #b9b9c2;white-space:nowrap}
+td{background:#fff;border-bottom:1px solid #dcdce2;padding:11px 12px;vertical-align:top}
+td+td,th+th{border-left:1px solid #ececf0}
+.cases th:first-child,.cases td.id{position:sticky;left:0;z-index:1}
+.cases th:last-child,.cases td.st{position:sticky;right:0;z-index:1;border-left:1px solid #b9b9c2}
+.cases th:first-child,.cases th:last-child{z-index:2}
+.id{font-family:ui-monospace,Consolas,monospace;font-size:12px;font-weight:700;white-space:nowrap}
+.name{font-weight:600;min-width:210px}.w{min-width:200px}
+.High{background:#fde5e5;color:#a3101f}.Medium{background:#ffeccc;color:#744600}.Low{background:#dedee5;color:#4c4c52}
+select.status{border-radius:20px;font-weight:600;font-size:13px;width:112px}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.93em;background:#f0f0f4;border-radius:4px;padding:1px 4px;overflow-wrap:anywhere}
+.none{color:#a3101f;font-weight:600}.empty{padding:0 20px 20px;margin:0}
+[hidden]{display:none}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto;border-right:0}main{padding:16px}.cases th,.cases td{position:static!important}}
+@media print{aside,.row button,.row input,.row select{display:none}.wrap{display:block}main{padding:0}.sheet{display:block!important;border:0}.scroll{overflow:visible;max-height:none}.cases{min-width:0}.cases th,.cases td{position:static!important;padding:4px;min-width:0;white-space:normal}body{font-size:8px;background:#fff}*{print-color-adjust:exact}@page{size:landscape}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<aside><h1 id="title"></h1><div class="muted" id="info"></div><p class="lab">Sections</p><nav id="nav" aria-label="Sections"></nav></aside>
+<main>
+<div class="panel"><b id="sum" aria-live="polite"></b><div class="track" id="track"></div><div class="row" id="counts"></div>
+<div class="row"><input id="q" type="search" placeholder="Search test cases" aria-label="Search test cases"><select id="fp" aria-label="Filter by priority"><option value="">All priorities</option><option>High</option><option>Medium</option><option>Low</option></select><select id="fs" aria-label="Filter by status"><option value="">All statuses</option></select>
+<button id="csv" class="main">Download CSV</button><button id="md">Copy Markdown table</button><button onclick="print()">Print or save as PDF</button></div></div>
+<div id="main"></div>
+</main>
+</div>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const DOC=JSON.parse(document.getElementById("data").textContent);
+const STATUS=["Not run","Pass","Fail","Blocked","Skipped"];
+const BAR={Pass:"#2e9e50",Fail:"#d3303f",Blocked:"#e08a00",Skipped:"#8a8a92"};
+const STEP=2,EXPECTED=3,PRIORITY=4;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt=s=>esc(s).replace(/`([^`]+)`/g,"<code>$1</code>").replace(/\n/g,"<br>");
+const plain=s=>s.replace(/`([^`]+)`/g,"$1");
+
+// Status is kept in this browser, per file name and Test ID, so it survives a new export of the same .md.
+const KEY="tsc:"+DOC.file;
+let saved={};
+try{saved=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+const status=c=>STATUS.includes(saved[c.id])?saved[c.id]:STATUS[0];
+
+const all=[];
+DOC.sections.forEach((s,i)=>{s.id="s"+(i+1);s.cases.forEach(c=>{c.id=c.cells[0];c.sec=s.id;c.text=JSON.stringify([c.cells,c.steps]).toLowerCase();all.push(c)})});
+let cur=DOC.sections.some(s=>"#"+s.id===location.hash)?location.hash.slice(1):DOC.sections[0].id;
+
+document.title=DOC.title;
+$("#title").textContent=DOC.title;
+$("#info").innerHTML=DOC.info.map(fmt).join("<br>");
+$("#fs").innerHTML+=STATUS.map(s=>`<option>${s}</option>`).join("");
+$("#nav").innerHTML=DOC.sections.map((s,i)=>`<button class="sec" data-sec="${s.id}"><i>${i+1}</i><span><b>${fmt(s.title)}</b><span class="muted"></span></span></button>`).join("");
+
+function caseHtml(c){
+  const cell=(html,cls="")=>`<td rowspan="${c.steps.length}" class="${cls}">${html}</td>`;
+  const looks={0:"id",1:"name",5:"w"};
+  const field=i=>cell(i===PRIORITY?`<span class="pill ${esc(c.cells[i])}">${esc(c.cells[i])}</span>`:fmt(c.cells[i]),looks[i]);
+  const after=c.cells.map((_,i)=>i).slice(EXPECTED+1);
+  const pick=cell(`<select class="status" aria-label="Status of ${esc(c.id)}">${STATUS.map(v=>`<option${v===status(c)?" selected":""}>${v}</option>`).join("")}</select>`,"st");
+  c.row=document.createElement("tbody");
+  c.row.innerHTML=c.steps.map(([step,expected],i)=>`<tr>${i?"":field(0)+field(1)}<td class="w">${fmt(step)}</td><td class="w">${fmt(expected)}</td>${i?"":after.map(field).join("")+pick}</tr>`).join("");
+  c.row.querySelector("select").onchange=e=>{saved[c.id]=e.target.value;try{localStorage.setItem(KEY,JSON.stringify(saved))}catch(x){}refresh()};
+  return c.row;
+}
+const th=names=>`<thead><tr>${names.map(h=>`<th>${esc(h)}</th>`).join("")}</tr></thead>`;
+DOC.sections.forEach(s=>{
+  const el=s.el=document.createElement("section");
+  el.className="sheet";
+  el.innerHTML=`<div class="top"><h2>${fmt(s.title)}</h2><span class="muted"></span></div>`+s.text.map(t=>`<p class="empty">${fmt(t)}</p>`).join("");
+  if(s.cases.length){
+    el.insertAdjacentHTML("beforeend",`<div class="scroll" tabindex="0" role="region" aria-label="${esc(s.title)}"><table class="cases">${th([...DOC.columns,"Status"])}</table></div>`);
+    el.querySelector(".cases").append(...s.cases.map(caseHtml));
+  }
+  el.insertAdjacentHTML("beforeend",s.tables.map(t=>`<div class="scroll"><table>${th(t.header)}<tbody>${t.rows.map(r=>`<tr>${r.map((v,i)=>`<td class="${i?(v==="No test"?"none":""):"id"}">${fmt(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`).join(""));
+  $("#main").append(el);
+});
+
+function sectionNote(s,hits,filtered){
+  const n=s.cases.length;
+  if(n)return filtered?`${hits} of ${n} match`:`${n} test case${n>1?"s":""}`;
+  if(!s.tables.length)return "";
+  const rows=s.tables.flatMap(t=>t.rows),open=rows.filter(r=>r.includes("No test")).length;
+  return open?`${open} of ${rows.length} without a test`:`${rows.length} row${rows.length>1?"s":""}`;
+}
+function refresh(){
+  const count=s=>all.filter(c=>status(c)===s).length,run=all.length-count("Not run");
+  $("#sum").textContent=`${all.length} test cases in all sections, ${run||"none"} run`;
+  $("#track").innerHTML=Object.keys(BAR).map(s=>`<div style="width:${count(s)/all.length*100}%;background:${BAR[s]}"></div>`).join("");
+  $("#counts").innerHTML=STATUS.map(s=>`<span class="pill" data-v="${s}">${s} ${count(s)}</span>`).join("");
+  const q=$("#q").value.trim().toLowerCase(),p=$("#fp").value,f=$("#fs").value;
+  all.forEach(c=>{c.row.hidden=!(c.text.includes(q)&&(!p||c.cells[PRIORITY]===p)&&(!f||status(c)===f));c.row.querySelector("select").dataset.v=status(c)});
+  DOC.sections.forEach(s=>{
+    const b=$(`.sec[data-sec="${s.id}"]`),note=sectionNote(s,s.cases.filter(c=>!c.row.hidden).length,q||p||f);
+    b.setAttribute("aria-current",s.id===cur);
+    s.el.hidden=s.id!==cur;
+    b.querySelector(".muted").textContent=s.el.querySelector(".top .muted").textContent=note;
+  });
+}
+$("#nav").onclick=e=>{const b=e.target.closest(".sec");if(b){cur=b.dataset.sec;history.replaceState(null,"","#"+cur);refresh()}};
+["q","fp","fs"].forEach(i=>$("#"+i).addEventListener("input",refresh));
+
+// Exports hold every test case, one row per step, whatever the filters show.
+const head=["Section",...DOC.columns,"Status"];
+const rows=()=>DOC.sections.flatMap(s=>s.cases.flatMap(c=>c.steps.map(([step,expected])=>{const r=[...c.cells];r[STEP]=step;r[EXPECTED]=expected;return [s.title,...r,status(c)]})));
+// A leading quote stops Excel from running test data such as =1+1 as a formula.
+const csvCell=v=>{v=plain(v);if(/^[=+\-@]./.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
+$("#csv").onclick=()=>{
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob(["\ufeff"+[head,...rows()].map(r=>r.map(csvCell).join(",")).join("\r\n")],{type:"text/csv"}));
+  a.download=DOC.file+".csv";a.click();URL.revokeObjectURL(a.href);
+};
+$("#md").onclick=async()=>{
+  const line=r=>"| "+r.map(v=>v.replace(/\|/g,"\\|").replace(/\n/g,"<br>")).join(" | ")+" |",b=$("#md");
+  try{await navigator.clipboard.writeText([line(head),line(head.map(()=>"---")),...rows().map(line)].join("\n"));b.textContent="Copied"}catch(e){b.textContent="Copy failed"}
+  setTimeout(()=>b.textContent="Copy Markdown table",1500);
+};
+refresh();
+</script>
+</body>
+</html>

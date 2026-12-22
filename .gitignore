@@ -1,2 +1,3 @@
 qe-reports/
 .DS_Store
+__pycache__/

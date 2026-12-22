@@ -38,6 +38,32 @@ The report goes to `qe-reports/<feature>-analysis.md`. Your main chat only gets 
 - Index-then-read: folders are grepped first; Figma uses metadata first, then design context on chosen frames only, max 3 screenshots.
 - Use `focus=` to analyze one area of a big spec.
 
+## Write test cases from the report
+After `/analyze-req` has produced a FINAL report, two commands turn it into test cases. Both use the subagent `huong-write-testcases` and follow the same four rules as the analyst (no source code, concerns confirmed with you, model picked first, Figma only through the MCP).
+```
+/write-tsc-ui  report=qe-reports/login-analysis.md req=docs/login-req/ sd=docs/sd/login.pdf figma=https://www.figma.com/design/ABC/App?node-id=12-345
+/write-tsc-api report=qe-reports/login-analysis.md req=docs/login-req/ sd=docs/sd/login.pdf
+```
+`focus=<area>` and `out=<file.md>` are optional, and so is `figma=` for API.
+
+Each command writes three files with the same content to `qe-reports/`:
+| File | Content |
+|---|---|
+| `<feature>-ui-testcases.md` or `<feature>-api-testcases.md` | The source: one table per screen or endpoint, one row per step, then the coverage table. Edit this one. |
+| `.html` | Sections on the left, their test cases on the right, with an editable Status, search, filters, CSV download and print. |
+| `.xlsx` | One row per step, plus a sheet for coverage. |
+
+After editing the `.md`, make the other two again:
+```
+python .claude/skills/write-tsc-shared/md_to_html.py qe-reports/login-ui-testcases.md
+python .claude/skills/write-tsc-shared/md_to_xlsx.py qe-reports/login-ui-testcases.md
+```
+- This needs Python 3 and no extra packages (check with `python --version`). The scripts also warn about duplicate IDs, empty fields and steps without an expected result.
+- To check your setup, run them on the files in the repo's `examples/` folder.
+- Status in the `.html` is saved in your browser only, not in the `.md` or Excel file. Use Download CSV to keep or share it. It stays when you export the same `.md` again, as long as the file name and Test IDs do not change.
+
+Files: `agents/huong-write-testcases.md`, `skills/write-tsc-ui/`, `skills/write-tsc-api/`, and `skills/write-tsc-shared/` (file layout, scripts and HTML page). Change what gets covered in `ui-rules.md` and `api-rules.md`.
+
 ## Tune
 - Change severity rules or add domain checks in `checklist.md`.
 - Change sections in `report-template.md` (e.g. add a TestRail CSV section).
