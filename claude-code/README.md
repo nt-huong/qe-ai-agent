@@ -64,6 +64,37 @@ python .claude/skills/write-tsc-shared/md_to_xlsx.py qe-reports/login-ui-testcas
 
 Files: `agents/huong-write-testcases.md`, `skills/write-tsc-ui/`, `skills/write-tsc-api/`, and `skills/write-tsc-shared/` (file layout, scripts and HTML page). Change what gets covered in `ui-rules.md` and `api-rules.md`.
 
+## Find bugs in the code early
+After `/analyze-req` has produced a FINAL report, `/detect-bugs` compares the code of the feature with it, before testing starts. The subagent `huong-bug-detector` reads the code; it never runs or changes it.
+```
+/detect-bugs report=qe-reports/login-analysis.md code=../shop-backend,../shop-web
+/detect-bugs report=qe-reports/login-analysis.md code=../shop-backend base=main focus=password reset
+```
+- `code=` is one or more local folders (your clone, on the branch to check). List every repo the feature touches: a criterion whose code is not there ends up as "Not implemented" or "Not checked".
+- `base=<branch>` starts from the files changed since that branch, including uncommitted ones. Leave it out to check the whole feature.
+- `req=` and `sd=` (local files or folders), `focus=` and `out=` are optional. Normally the report and its notes file are enough.
+- For a code folder outside the project, start Claude Code with `--add-dir <folder>` or allow the read when asked.
+- The subagent has only the Read, Grep, Glob and Write tools: no shell, no web and no MCP. It uses `effort: high`, because following code takes more care than reading documents; lower it in the agent file to save tokens.
+
+The report goes to `qe-reports/<feature>-bugs.md`:
+| Section | Content |
+|---|---|
+| Bugs | Severity, confidence, the requirement, `file:line`, an example input with expected and actual result, and how to confirm it |
+| Not implemented | Acceptance criteria with no code found |
+| To confirm | The code decides something the requirement does not say. You answer these like the analyst's concerns |
+| Traceability | Every acceptance criterion: `Matches`, `Bug`, `Not implemented`, `To confirm` or `Not checked` |
+
+How it decides
+1. The requirement is right and the code is what is checked. Comments and existing tests in the code do not count as proof.
+2. No requirement for it means no bug: it comes back to you as a question.
+3. Before a bug is reported, the subagent looks for a guard elsewhere that would prevent it. `Likely` means it depends on something outside the code it could read.
+
+Run the same command again after fixes: bug IDs stay the same, and fixed bugs move to "Fixed since last run".
+
+It is a first check, not a replacement for testing. `Matches` means no difference was found by reading, and two runs can find slightly different bugs, so confirm each bug with the steps given and still run the test cases.
+
+Files: `agents/huong-bug-detector.md` and `skills/detect-bugs/`. Change what is checked and the severity rules in `code-checklist.md`, and the layout in `bug-report-template.md`.
+
 ## Tune
 - Change severity rules or add domain checks in `checklist.md`.
 - Change sections in `report-template.md` (e.g. add a TestRail CSV section).
