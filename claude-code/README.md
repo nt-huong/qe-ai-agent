@@ -53,6 +53,34 @@ After `/analyze-req` has produced a FINAL report, `/analyze-gap` answers: if we 
 
 Files: `agents/huong-gap-analyst.md` and `skills/analyze-gap/`. Change what it looks for in `gap-checklist.md` and the layout in `gap-template.md`.
 
+## Find bugs in a code change early
+As soon as developers have implemented the change, before or after merging, `/find-bugs-early` checks it against the FINAL report from `/analyze-req`. The subagent `huong-bug-finder` does the reading.
+```
+/find-bugs-early requirement @voucher-analysis.md ; code = @shop-api ; branch feature/voucher
+/find-bugs-early check branch feature/voucher in @web and @api with @voucher-analysis.md, only the remove voucher part
+```
+Write it in your own words, in any order. You can also type only `/find-bugs-early` and mention the files in the next message.
+
+| Mention | If you leave it out |
+|---|---|
+| The FINAL requirement analysis report | It asks you |
+| The code folder(s) or repo | The project that is open |
+| The branch to check. A commit, `commit..commit`, "uncommitted" or a `.diff` file also work. | The branch that is open in the repo |
+| Another branch to compare with, such as "against develop" | The default branch, such as `main` |
+| The report from `/analyze-gap`, requirement or design links, an area to focus on | Not used |
+
+- **You do not have to switch branches.** If the branch is not the open one, the agent reads a temporary copy in `qe-reports/` and deletes it after the final report. Your open branch and files stay as they are. Run `git fetch` first to get the developer's latest commits.
+- Before it starts, it tells you what it checks, for example: "Checking `origin/feature/voucher` (7f297a9, 2026-12-23) against `origin/main`: 6 files."
+- Changes that are not committed yet are included only when the branch is open in the repo.
+- It looks for four types: wrong, missing, not handled, and regression (an existing flow that the change breaks). It follows each possible bug through the code with a concrete input before reporting it. What it cannot prove comes back to you as a numbered concern.
+- `qe-reports/<feature>-bugs.md` has a summary, the result per acceptance criterion, and for each bug: title, severity, details, related requirement, wrong code line, steps to reproduce, expected result and actual result. A FINAL bug report is never overwritten; the next run gets a new number.
+- **Actual results are read from the code; nothing is run.** Follow the steps to reproduce before you log a bug. It cannot see database content, live settings or services outside the folders you give it.
+- It needs Git 2.30 or later (`git --version`) and only uses Git commands that do not change the repository. The change is saved as `qe-reports/<folder>-change.diff`, without `.env`, key and lock files.
+- Read each report as input for your testing, not as proof that there are no other bugs.
+- The agent has no Bash and no Edit tool; the main session runs the Git commands. If REQ, SD or Figma come from another MCP server, add `mcp__<server>__*` to its `tools:` line.
+
+Files: `agents/huong-bug-finder.md` and `skills/find-bugs-early/`. Change what it looks for in `bug-checklist.md` and the layout in `bug-template.md`.
+
 ## Write test cases from the report
 After `/analyze-req` has produced a FINAL report, two commands turn it into test cases. Both use the subagent `huong-write-testcases` and follow the same four rules as the analyst (no source code, concerns confirmed with you, model picked first, Figma only through the MCP).
 ```
