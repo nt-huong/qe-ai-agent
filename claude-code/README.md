@@ -211,6 +211,38 @@ A list of names was tested with Playwright 1.66. With an older version, use one 
 
 Files: `agents/huong-locator-recorder.md` and `skills/record-flow/`. A sample of both saved files is in the repo's `examples/record-flow/`.
 
+## Uplift the Playwright UI report
+`/uplift-playwright-ui-report` adds a one-page HTML report to your Playwright project that is small enough to email to stakeholders. You can also just write "uplift playwright UI report".
+```
+/uplift-playwright-ui-report @shop-e2e
+/uplift-playwright-ui-report @shop-e2e ; title "Shop regression" ; one file only ; at most 5 MB
+/uplift-playwright-ui-report change the title to "Release 1.4"
+```
+1. Pick the model. The subagent `huong-report-uplifter` looks at the Playwright config and a few specs, then lists the changes and its concerns.
+2. Nothing changes until you say OK. It then adds the folder `qe-report/`, changes the import of `test` and `expect` in your files, and adds one line to `reporter` in the config. Test steps, checks and your other reports stay as they are.
+3. If you agree, it runs one test so you can check the report.
+
+After that, every Playwright run writes the report to `playwright-ui-report/`, without AI:
+
+| File | Content |
+|---|---|
+| `ui-test-report-<environment>-email.html` | All test cases. Screenshots of failed tests only. If the file is still over the size limit (7 MB), it keeps fewer screenshots. |
+| `ui-test-report-<environment>-full.html` | The same, with every screenshot. |
+
+The report shows the summary first, then each test case with its status, test environment, browser and version, and run date. Each step has its result, screenshot, checks (expected, actual, result) and log lines.
+
+- **Settings** are in `qe-report/settings.ts`: title, logo, test environment, one or two files, size limit, folder and file name, automatic screenshots, parts of the page to cover, and more text to hide. Ask the command to change them, or edit the file.
+- **Steps** come from `test.step`. A test without steps shows its checks together with one screenshot. The check name is the message in `expect(locator, 'Product price')`; without a message it is made from the check and the locator.
+- **Screenshots** that a step already attaches are used. If a step has none, the report takes one of the visible part of the page. They are made smaller with a browser that is already on the machine, so no package is added. In a trial with 60 tests and 300 steps this took about 5 seconds longer in total.
+- **Private data:** passwords and tokens are hidden in logs, checks and step names. A screenshot shows what the page showed, so look through the first report before you send it. Use `coverOnScreenshots` and `hide` for other private data.
+- **Old results cannot be converted**, because Playwright does not save the actual value of a passed check. Run the tests once after the setup.
+- `npx playwright test --reporter=...` replaces every reporter in the config, so that run makes no report. Parallel machines (shards) each make their own report.
+- **Needs** Node.js 18.17 or later. Tested with Playwright 1.40, 1.50, 1.58, 1.63 and 1.66, TypeScript and JavaScript.
+- **Undo:** ask the command to remove the report. It changes the imports back.
+- After you copy a new version of these files, run the command again on the project. It updates the report and keeps your settings.
+
+Files: `agents/huong-report-uplifter.md` and `skills/uplift-playwright-ui-report/` (the setup script and the report template in `assets/qe-report/`). Change the page design in `page.ts`.
+
 ## Tune
 - Change severity rules or add domain checks in `checklist.md`.
 - Change sections in `report-template.md` (e.g. add a TestRail CSV section).
