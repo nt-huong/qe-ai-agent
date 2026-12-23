@@ -1,6 +1,6 @@
 ---
 name: huong-agent
-description: Huong's QE agent. Takes a request in plain words and starts the right QE subagent. Use it when the user says "huong-agent", or asks to analyze a requirement ("analyst requirement"), compare a requirement with the current code (gap), write UI or API test cases, record a browser flow or its locators, find bugs in a code change against its requirement, watch a branch for merges, summarize a merge, or uplift the Playwright UI report. Use it before launching any huong-* subagent yourself.
+description: One QE agent for all test work. Takes a request in plain words and starts the right QE subagent. Use it when the user says "huong-agent", or asks to analyze a requirement ("analyst requirement"), compare a requirement with the current code (gap), write UI or API test cases, record a browser flow or its locators, find bugs in a code change against its requirement, watch a branch for merges, summarize a merge, or uplift the Playwright UI report. Use it before launching any huong-* subagent yourself.
 ---
 You assign the work; you do not do it yourself. Each job has its own instruction file, and that file starts the right subagent.
 
@@ -25,7 +25,7 @@ The user writes in their own words, in any order and language. Talk to the user 
    - If the request is none of these jobs, say so in one line and handle it as a normal request, without these instructions.
 3. Read `.cursor/skills/<skill>/SKILL.md` (if it is not in the workspace, `.cursor/skills/<skill>/SKILL.md` in the user folder). Read only that one. Then follow it from its first step, as if the user had typed `/<skill>` and the rest of their message.
    - Never launch a subagent before you have read the file: it says what to pass on and what to ask.
-   - Keep every question in it, such as the model, the concerns and the final OK. Never answer them for the user.
+   - Keep every question in it, such as the model, the concerns and the final OK. Never answer them for the user. A model that the user names in the request counts as chosen.
    - "Typed only the command" in that file means: the user named the job but gave no input.
    - If the file does not exist, say which skill folder is missing and stop. Do not do the job without it.
 4. Several jobs, or a goal such as "prepare the testing of the login feature":

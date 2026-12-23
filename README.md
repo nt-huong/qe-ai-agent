@@ -1,56 +1,170 @@
-# QE requirement analyst (Cursor)
+# QE agents for Cursor and Claude Code
 
-A Cursor subagent plus a `/analyze-req` skill that checks a requirement against its solution design and Figma design, and writes a report of conflicts, gaps, open questions, acceptance criteria and test scenarios.
+AI agents that help a quality engineer from requirement to test: analyze a requirement, compare it with the code, write test cases, find bugs in a change, and record Playwright locators. You talk to one agent, `huong-agent`, in your own words. It starts the right specialist for you.
 
-## Files
+**New here?** Follow steps 1 to 4. The first run uses a sample, so you do not need your own documents yet.
+
+1. [What you can ask](#1-what-you-can-ask)
+2. [Install](#2-install)
+3. [Try it on the sample](#3-try-it-on-the-sample)
+4. [Use it on your own feature](#4-use-it-on-your-own-feature)
+5. [Change it for your team](#5-change-it-for-your-team)
+6. [Privacy and limits](#6-privacy-and-limits)
+7. [Problems and fixes](#7-problems-and-fixes)
+8. [Details of each job](#8-details-of-each-job)
+
+## 1. What you can ask
+| Say, for example | What it needs from you | What you get |
+|---|---|---|
+| "analyst requirement" | The requirement. Better with the solution design (SD) and the Figma link. | Conflicts, gaps, open questions, acceptance criteria and test scenarios: `<feature>-analysis.md` |
+| "analyze gap with the code" | The analysis report and the code folder | What will conflict or break in the current code: `<feature>-gap.md` |
+| "write UI test cases" | The analysis report, requirement, SD and Figma link | Test cases as `.md`, `.html` and Excel |
+| "write API test cases" | The analysis report, requirement and SD | Test cases as `.md`, `.html` and Excel |
+| "find bugs on branch feature/login" | The analysis report, the code folder and the branch | Bugs with severity, steps to reproduce, and expected and actual result: `<feature>-bugs.md` |
+| "record the login flow" | The address of a test environment | Playwright locators and test steps in `qe-automation/` |
+| "watch branch feature/test" (macOS only) | The code folder and the branch | A box on your Mac when new code is merged |
+| "summarize merge" | A branch that you already watch | What changed and what to retest: a `-summary.md` file |
+| "uplift playwright UI report" | Your Playwright project | A one-page HTML report at each test run. Needs the `uplift-playwright-ui-report` skill folder. |
+
+Reports are saved in the folder `qe-reports/` of your project, unless the table says otherwise. You can write in any language; the files are in English.
+
+## 2. Install
+**You need** Cursor or Claude Code. Some jobs need more:
+
+| Job | Also needs |
+|---|---|
+| Test cases as `.html` and Excel | Python 3 (`python --version`) |
+| Record a flow | Node.js 20 or later (`node --version`), and Edge or Chrome |
+| Find bugs | Git 2.30 or later (`git --version`) |
+| Watch branch, summarize merge | macOS and Git |
+
+**Get the files.** On the GitHub page of this repository, choose **Code > Download ZIP** and unpack it, or clone it. If GitHub shows "404", you have no access yet: ask the owner of the repository.
+
+**Copy one folder into the root of your project**, the folder that you open in Cursor or Claude Code. Take only the one for your tool:
+
+| Your tool | Copy this folder | To |
+|---|---|---|
+| Cursor | `.cursor` | `<your project>/.cursor` |
+| Claude Code | `claude-code/.claude` | `<your project>/.claude` |
+
+If your project already has that folder, the files are added to it. From a terminal in the unpacked folder, for Cursor:
 ```
-.cursor/
-  agents/huong-req-analyst.md                 # subagent: does all the reading and writes the report
-  skills/analyze-req/SKILL.md           # /analyze-req: hands the job to the subagent
-  skills/analyze-req/references/
-    figma.md                            # how to read Figma cheaply
-    checklist.md                        # cross-check rules and severity
-    report-template.md                  # report layout
+# Windows
+robocopy .cursor "C:\path\to\your-project\.cursor" /E
+
+# macOS or Linux
+mkdir -p /path/to/your-project/.cursor && cp -R .cursor/. /path/to/your-project/.cursor/
 ```
+For Claude Code, use `claude-code/.claude` and `.claude` instead. In Finder, press Cmd+Shift+. to see folders that start with a dot.
 
-## Install
-- One project: copy the `.cursor/` folder into the project root.
-- All projects: copy `agents/` and `skills/` into `~/.cursor/`. The subagent looks for the reference files in both places.
-- Upgrading from the old `req-analyst` name: delete `req-analyst.md` from `.cursor/agents/` or `~/.cursor/agents/`.
-- Restart Cursor. Check that typing `/huong-agent` and `/analyze-req` in Agent chat finds the skills and that `huong-req-analyst` is listed under subagents.
+To use the agents in all your projects, copy the content to `.cursor` or `.claude` in your user folder instead.
 
-## Connect sources (once)
-- Figma: add the Figma MCP server in Cursor Settings > MCP (or `.cursor/mcp.json`) and sign in.
-- Private links (Confluence, Jira, Drive...): add that tool's MCP server too. Local folders are read directly.
+**Check it.** Restart Cursor or Claude Code, open your project and type `/huong` in the chat. `huong-agent` must be in the list.
 
-## One agent for everything: huong-agent
-Say what you need, and `huong-agent` starts the right agent. You do not have to know or type the other commands.
+**Connect your sources**, only if you use them:
+- **Figma:** add the Figma MCP server and sign in. In Cursor: Settings > MCP. In Claude Code: `claude mcp add`, then check with `/mcp`.
+- **Confluence, Jira and other private links:** add the MCP server of that tool in the same way. Files in your project need no setup.
+
+## 3. Try it on the sample
+The sample is a made-up "reset password" feature. Its requirement and solution design differ on purpose.
+
+1. Copy the folder `examples/try-it` into your project.
+2. Type this in the chat. Type each `@` name yourself and pick the file from the list:
+   ```
+   /huong-agent analyst requirement @password-reset-requirement.md ; SD @password-reset-sd.md
+   ```
+3. It says in one line that it starts `huong-req-analyst`, and asks **which model** to use. Pick one. It keeps that model for the rest of the chat.
+4. After a while it shows its **concerns** as a numbered list. It should at least ask about these differences:
+   - The link is valid for 24 hours in the requirement and 60 minutes in the solution design.
+   - The password has at least 10 characters in one and 8 in the other.
+   - The requirement does not say what happens for an email address without an account.
+5. Answer by number, for example `1a, 2: 10 characters, 3 skip`.
+6. Open `qe-reports/`. The analysis report has the status `FINAL`.
+
+Now type `/huong-agent write API test cases` in the same chat. It uses the report you just made and the same two files.
+
+## 4. Use it on your own feature
+Each job uses the report of the first one, so start with the requirement:
+
+| When | Type, for example |
+|---|---|
+| The requirement is ready | `/huong-agent analyst requirement @docs/login ; SD @login-sd.pdf ; figma <link>` |
+| Before development starts | `/huong-agent analyze gap @login-analysis.md with the code in @web and @api` |
+| You prepare the tests | `/huong-agent write UI test cases from @login-analysis.md ; requirement @docs/login ; SD @login-sd.pdf ; figma <link>` |
+| Developers have pushed the change | `/huong-agent find bugs on branch feature/login in @web with @login-analysis.md` |
+| You automate | `/huong-agent record the login flow at https://test.example.com/login` |
+
+You can also give a goal, and it chooses the jobs and their order:
 ```
-analyst requirement @docs/login ; SD @login-sd.pdf
-/huong-agent find bugs on branch feature/voucher with @voucher-analysis.md
 /huong-agent prepare the testing of the login feature: @docs/login ; SD @login-sd.pdf ; figma <link>
 ```
-| Say, for example | Agent it starts |
+
+Good to know:
+- **Order and wording are free.** Mention files and folders with `@`, or paste links. Add a wish such as "only the password reset part".
+- **It starts directly.** It asks only when something is missing, or when your words fit two jobs, such as "write test cases" without UI or API.
+- **`/huong-agent` is optional.** Plain text such as "analyst requirement @docs/login" works when the tool recognizes the request. Type `/huong-agent` in front to be sure.
+- **It never guesses.** Unclear points come back to you as concerns. The analysis report stays `DRAFT` until you answer, and the jobs that use it accept only a `FINAL` report.
+- **Each job also has its own command**, such as `/analyze-req`. See [the details](#8-details-of-each-job).
+- **Check the result.** Read the reports as input for your own testing, not as proof that nothing else is wrong.
+
+## 5. Change it for your team
+Everything is plain text. Change the files in your own project; the paths below start in `.cursor/skills/` (or `.claude/skills/`).
+
+| You want to change | Edit |
 |---|---|
-| "analyst requirement" | `huong-req-analyst` |
-| "analyze gap", "what breaks in the code if we build this" | `huong-gap-analyst` |
-| "write UI test cases", "write API test cases" | `huong-write-testcases` |
-| "record the login flow" | `huong-locator-recorder` |
-| "find bugs on this branch" | `huong-bug-finder` |
-| "summarize merge", "what should I retest" | `huong-merge-summarizer` |
-| "watch feature/test", "stop watching" | none, it runs the watch script |
-| "uplift playwright UI report" | `huong-report-uplifter` (needs the `uplift-playwright-ui-report` skill folder) |
+| What the requirement analysis checks, and the severity rules | `analyze-req/references/checklist.md` |
+| The sections of the analysis report | `analyze-req/references/report-template.md` |
+| Which UI or API cases are written | `write-tsc-ui/references/ui-rules.md`, `write-tsc-api/references/api-rules.md` |
+| How test cases are worded, their IDs and priorities | `write-tsc-shared/testcase-template.md`. Keep the column names and their order, because the export scripts read them. |
+| What the gap analysis looks for, and its report | `gap-checklist.md` and `gap-template.md` in `analyze-gap/references/` |
+| What the bug finder looks for, and its report | `bug-checklist.md` and `bug-template.md` in `find-bugs-early/references/` |
+| The merge summary | `summarize-merge/references/summary-template.md` |
+| The words that start a job | The table in `huong-agent/SKILL.md` |
 
-- **It starts the job directly**, without a list to choose from. It asks only if your words fit two jobs, such as "write test cases" without a screen or an endpoint.
-- **With or without `/huong-agent`:** plain text works when Cursor recognizes the request as one of these jobs. Type `/huong-agent` in front to be sure.
-- **Several jobs, or a goal:** it chooses the agents and runs them one after another. It tells you the order first, and reuses the model and the reports of the earlier jobs.
-- **The agents still ask you** for the model, their concerns and missing files. `huong-agent` never answers for you.
-- It is a skill that runs in the main chat, not a subagent, because a subagent cannot reliably ask you questions.
-- All other commands, such as `/analyze-req`, still work.
+**Add your own agent:**
+1. Create the subagent in `.cursor/agents/<name>.md`: what it does, its rules and what it returns. Copy an existing one as a start.
+2. Create `.cursor/skills/<command>/SKILL.md`: the input it needs, what to ask the user, and how to start the subagent.
+3. In `huong-agent/SKILL.md`, add one row to the table and add the job to the `description`.
 
-File: `skills/huong-agent/SKILL.md`. To add a new agent, add one row to its table and the job to its `description`.
+**The name:** `huong-` is only a prefix. You can keep it; nothing depends on who uses the agents. To rename an agent, change its file name, its `name:` line and every place that mentions it.
 
-## Use
+## 6. Privacy and limits
+- Your documents, code and Figma data are read by the AI model you pick, through your own Cursor or Claude Code account. Follow your company's rules for that. Nothing is sent to the owner of this repository.
+- `qe-reports/` holds content from your requirements. Add it to your `.gitignore` if it must not be shared.
+- The recorder can save a login in `qe-automation/.auth/`. Never share that folder. Record only on a test environment, because every click is real.
+- The analysis, gap, bug and merge jobs do not run or change your code.
+- Bugs are found by reading the code, not by running it. Follow the steps to reproduce before you log one.
+
+## 7. Problems and fixes
+| Problem | Fix |
+|---|---|
+| `/huong-agent` is not in the list | Check that `.cursor/skills/huong-agent/SKILL.md` is in the root of the folder you opened, then restart. For Claude Code the path starts with `.claude/`. |
+| Plain text gives a normal answer and no agent starts | Type `/huong-agent` in front of your request. |
+| Commands are in the list twice | Your project has both `.cursor` and `.claude`, and Cursor reads both. Keep the one for your tool. Also check your user folder. |
+| "report is not FINAL" | Answer the concerns of the requirement analysis first. Type "skip" for the ones you cannot answer. |
+| It stops at the Figma link | Connect the Figma MCP server (see [Install](#2-install)), or leave out the link where Figma is optional. |
+| No `.html` or Excel file | Install Python 3. The `.md` file is complete; the two commands to export it are in [Write test cases](#write-test-cases-from-the-report). |
+| "skill folder is missing" | Copy the whole `.cursor` or `.claude` folder again. |
+| The subagent does not use the model you picked | See [Model choice](#model-choice-what-cursor-can-and-cannot-enforce). |
+
+**Update:** copy the new version over the old one. This overwrites the files you changed in step 5, so keep a copy of them. If you use `/watch-branch`, ask it to watch the same branch again.
+
+**Remove:** if a branch is watched, type `/huong-agent stop watching` first. Then delete the `huong-*` files in `agents/` and the skill folders you copied. If you recorded a flow, also delete `.huong-recorder` in your user folder.
+
+## 8. Details of each job
+This part describes the Cursor version. For Claude Code, see [claude-code/README.md](claude-code/README.md).
+
+- [Analyze a requirement](#analyze-a-requirement)
+- [Compare the change with the current code](#compare-the-change-with-the-current-code)
+- [Find bugs in a code change early](#find-bugs-in-a-code-change-early)
+- [Know when the test branch gets new code](#know-when-the-test-branch-gets-new-code)
+- [Write test cases from the report](#write-test-cases-from-the-report)
+- [Record a flow and its locators](#record-a-flow-and-its-locators)
+- [Model choice](#model-choice-what-cursor-can-and-cannot-enforce)
+
+`huong-agent` is a skill that runs in the main chat, not a subagent, because a subagent cannot reliably ask you questions. It opens only the one skill that the job needs. Only its description (about 500 characters) is added to your other chats, so that it recognizes your requests.
+
+## Analyze a requirement
 ```
 /analyze-req requirement @docs/login ; SD @login-sd.pdf ; figma https://www.figma.com/design/ABC/App?node-id=12-345
 /analyze-req check PROJ-123 against the solution design https://confluence/.../SD-Login, only the password reset part
@@ -64,21 +178,21 @@ Write it in your own words, in any order and language. This works the same for e
 You can also call the subagent directly: `/huong-req-analyst PHASE 1 requirement @docs/login ; SD @login-sd.pdf ; figma <link>`.
 The report goes to `qe-reports/<feature>-analysis.md`. Your main chat only gets the concerns and a 12-line summary.
 
-## Why it is cheap on tokens
+### Why it is cheap on tokens
 - The subagent has its own context: all documents and Figma data stay there, and only the summary comes back.
 - `disable-model-invocation: true`: the skill loads only when you type `/analyze-req` or when `huong-agent` starts it.
 - The skill is short and only orchestrates; the steps live in the subagent; the reference files are read only at the step that needs them.
 - Index first, read second: folders are searched before reading; Figma uses metadata first, design context on chosen frames only, max 3 screenshots.
 - `focus=` limits a big spec to one area.
-- No always-apply rules. Only the description of `huong-agent` (about 500 characters) is added to your other chats, so that it recognizes your requests. It opens only the one skill that the job needs.
+- No always-apply rules are added to your other chats.
 
-## Rules the analyst follows
+### Rules the analyst follows
 1. Sources are the requirement, solution design and Figma only. It never reads or cites source code, even if the code is in the workspace.
 2. It never guesses. Unclear or conflicting points come back to you as numbered concerns, and the report stays DRAFT until you answer.
 3. It asks which model to use before it starts, and uses that model for every later step in the chat.
 4. Figma is read only through the Figma MCP. If the MCP is not connected, it stops and asks you to connect it.
 
-## Flow
+### Flow
 1. `/analyze-req ...` asks you to pick a model.
 2. Phase 1: the subagent reads the sources, writes `qe-reports/<feature>-notes.md` and a draft report, and returns its concerns.
 3. You answer the concerns (by number, or "skip").
@@ -256,7 +370,3 @@ Files: `agents/huong-locator-recorder.md` and `skills/record-flow/`. A sample of
 
 ## Read-only option
 The subagent has `readonly: false` only so it can write the report file. If you set `readonly: true`, it cannot write, so it has to send the full report back to the main chat, which costs more tokens there.
-
-## Tune
-- Severity rules and domain checks: `checklist.md`.
-- Report sections (e.g. a TestRail CSV section): `report-template.md`.
