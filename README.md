@@ -25,10 +25,16 @@ A Cursor subagent plus a `/analyze-req` skill that checks a requirement against 
 
 ## Use
 ```
-/analyze-req req=docs/login-req/ sd=https://confluence/.../SD-Login figma=https://www.figma.com/design/ABC/App?node-id=12-345
-/analyze-req req=PROJ-123 sd=./sd/login.pdf figma=<link> focus=password reset out=qe-reports/login.md
+/analyze-req requirement @docs/login ; SD @login-sd.pdf ; figma https://www.figma.com/design/ABC/App?node-id=12-345
+/analyze-req check PROJ-123 against the solution design https://confluence/.../SD-Login, only the password reset part
 ```
-You can also call the subagent directly: `/huong-req-analyst req=... sd=... figma=...`.
+Write it in your own words, in any order and language. This works the same for every command here:
+- Mention files and folders with `@`, or paste links. The agent works out which one is the requirement, solution design, Figma, report or code, and asks if it is not clear.
+- Type only the command to be told what to mention. If something required is missing, it asks for everything in one message.
+- Before it starts, it tells you in one line what it uses for what, for example: "Requirement: `docs/login`. SD: `login-sd.pdf`. Figma: not given."
+- The older `req=... sd=...` form still works.
+
+You can also call the subagent directly: `/huong-req-analyst PHASE 1 requirement @docs/login ; SD @login-sd.pdf ; figma <link>`.
 The report goes to `qe-reports/<feature>-analysis.md`. Your main chat only gets the concerns and a 12-line summary.
 
 ## Why it is cheap on tokens
@@ -54,10 +60,10 @@ The report goes to `qe-reports/<feature>-analysis.md`. Your main chat only gets 
 ## Compare the change with the current code
 After `/analyze-req` has produced a FINAL report, `/analyze-gap` answers: if we implement this change, what will conflict, break or stay undefined in the current code? The subagent `huong-gap-analyst` does the reading.
 ```
-/analyze-gap report=qe-reports/login-analysis.md
-/analyze-gap report=qe-reports/login-analysis.md code=../web,../api focus=password reset
+/analyze-gap report @login-analysis.md
+/analyze-gap report @login-analysis.md ; code = @web and @api ; only the password reset part
 ```
-- Only `report=` is required. Without `code=`, it checks the project that is open. `req=`, `sd=`, `figma=`, `focus=` and `out=` are optional.
+- Only the report is required. If you do not mention code, it checks the project that is open. The requirement, solution design, Figma link, an area to focus on and an output file are optional.
 - It asks for the model first, sends you its concerns, and finishes `qe-reports/<feature>-gap.md` after you answer.
 - Findings are in four groups: conflicts, existing code to edit (with the other flows that could break), gaps (existing cases the requirement does not mention) and new parts. Conflicts, edits and gaps have the file and line as proof. The report also lists the flows to retest and the open questions.
 - It reads code only as proof of how things work today, and never edits or runs it. It cannot see database content, live settings or services outside the folders you give it. `huong-req-analyst` still never reads code.
@@ -95,11 +101,11 @@ Files: `agents/huong-bug-finder.md` and `skills/find-bugs-early/`. Change what i
 ## Write test cases from the report
 After `/analyze-req` has produced a FINAL report, two commands turn it into test cases. Both use the subagent `huong-write-testcases` and follow the same four rules as the analyst (no source code, concerns confirmed with you, model picked first, Figma only through the MCP).
 ```
-/write-tsc-ui  report=qe-reports/login-analysis.md req=docs/login-req/ sd=docs/sd/login.pdf figma=https://www.figma.com/design/ABC/App?node-id=12-345
-/write-tsc-api report=qe-reports/login-analysis.md req=docs/login-req/ sd=docs/sd/login.pdf
+/write-tsc-ui report @login-analysis.md ; requirement @docs/login ; SD @login-sd.pdf ; figma https://www.figma.com/design/ABC/App?node-id=12-345
+/write-tsc-api report @login-analysis.md ; requirement @docs/login ; SD @login-sd.pdf
 ```
-`focus=<area>` and `out=<file.md>` are optional, and so is `figma=` for API.
-Add `gap=qe-reports/login-gap.md` to include regression cases for the flows that `/analyze-gap` found. Expected results still come from the requirement, SD and Figma, not from the code.
+An area to focus on and an output file are optional, and so is the Figma link for API.
+Also mention the gap report, such as `@login-gap.md`, to include regression cases for the flows that `/analyze-gap` found. Expected results still come from the requirement, SD and Figma, not from the code.
 
 Each command writes three files with the same content to `qe-reports/`:
 | File | Content |
@@ -122,8 +128,8 @@ Files: `agents/huong-write-testcases.md`, `skills/write-tsc-ui/`, `skills/write-
 ## Record a flow and its locators
 `/record-flow` opens a browser, records what you do, and saves a Playwright locator for every element you use, a test step summary and the recorded steps.
 ```
-/record-flow name=login url=https://test.example.com/login login=save
-/record-flow name=voucher-apply url=https://test.example.com/vouchers login=use testcase=UI-VOUCHER-003
+/record-flow record the login flow at https://test.example.com/login and save the login
+/record-flow apply a voucher at https://test.example.com/vouchers, already logged in, test case UI-VOUCHER-003
 ```
 1. Pick the model, then do the flow in the browser. To record an expected result, use the visible, text or value button in the bar at the top of the page, then click the element. You can also click a plain text to check it; inside a link or button use the text button.
 2. Close the browser. The subagent `huong-locator-recorder` suggests names, reusable values and text checks, lists weak locators and summarizes the flow as test steps.
@@ -134,15 +140,17 @@ Files: `agents/huong-write-testcases.md`, `skills/write-tsc-ui/`, `skills/write-
 | `locators.md` | One table per screen: element, locator, parameter, how it was found, quality, and the flows that use it. Shared by all flows, without duplicates. |
 | `flows/<name>.md` | Test steps with expected results, then every recorded step with the values you typed. |
 
-| Option | What it does |
-|---|---|
-| `testcase=UI-LOGIN-001` | Links the flow to a UI test case |
-| `login=save` / `login=use` | Save the login of this recording / start already logged in. Also works for SSO and one-time codes, because you log in by hand. Record again with `login=save` when it expires. |
-| `secret=Card number,Tax ID` | Hide what you type in these fields too |
-| `testid=data-qa` | Use only this attribute as the test ID, instead of the default list below |
-| `device=Pixel 7` | Record at mobile size (Android devices only) |
-| `browser=chrome` | Default: Edge on Windows, Chrome on macOS and Linux |
-| `overwrite` | Record a saved flow again |
+The flow name and the URL are required. The rest is optional, in your own words or in the short form:
+
+| Say, for example | Short form | What it does |
+|---|---|---|
+| "test case UI-LOGIN-001" | `testcase=UI-LOGIN-001` | Links the flow to a UI test case |
+| "save the login" / "already logged in" | `login=save` / `login=use` | Save the login of this recording / start with the saved login. Also works for SSO and one-time codes, because you log in by hand. Save it again when it expires. |
+| "hide the card number and tax ID" | `secret=Card number,Tax ID` | Hide what you type in these fields too. Use the labels as they are on the screen. |
+| "use only data-qa as test ID" | `testid=data-qa` | Use only this attribute as the test ID, instead of the default list below |
+| "on a Pixel 7" | `device=Pixel 7` | Record at mobile size (Android devices only) |
+| "in Chrome" | `browser=chrome` | Default: Edge on Windows, Chrome on macOS and Linux |
+| "record it again" | `overwrite` | Record a saved flow again |
 
 - **Needs** Node.js 20 or later (`node --version`) and Edge or Chrome. The first run installs `playwright-core` with npm into `.huong-recorder` in your user folder. It does not change your automation project.
 - **Private values:** values from fields that the page marks as a password (in any language), fields such as PIN or OTP, and any field without a readable name are replaced before anything is written to disk or read by the model. So are emails, phone numbers and payment card details, by the type of the field or the shape of the value. An email address shown on the page is hidden too. Use `secret=` for other private fields.
