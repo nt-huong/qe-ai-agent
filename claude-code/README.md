@@ -16,11 +16,38 @@ A subagent plus one command that checks a requirement against its solution desig
 ## Install
 - One project: copy the `.claude/` folder into the project root.
 - All projects: copy `agents/` and `skills/` into `~/.claude/`.
-- Restart Claude Code, then check `/agents` lists `huong-req-analyst` and typing `/analyze-req` autocompletes.
+- Restart Claude Code, then check `/agents` lists `huong-req-analyst` and typing `/huong-agent` and `/analyze-req` autocompletes.
 
 ## Connect sources (once)
 - Figma: add the Figma MCP server (`claude mcp add ...` per Figma's docs) and sign in. Check with `/mcp`.
 - Private links (Confluence, Jira, Drive...): add that tool's MCP server too. Public links are read with WebFetch; local folders are read directly.
+
+## One agent for everything: huong-agent
+Say what you need, and `huong-agent` starts the right agent. You do not have to know or type the other commands.
+```
+analyst requirement @docs/login ; SD @login-sd.pdf
+/huong-agent find bugs on branch feature/voucher with @voucher-analysis.md
+/huong-agent prepare the testing of the login feature: @docs/login ; SD @login-sd.pdf ; figma <link>
+```
+| Say, for example | Agent it starts |
+|---|---|
+| "analyst requirement" | `huong-req-analyst` |
+| "analyze gap", "what breaks in the code if we build this" | `huong-gap-analyst` |
+| "write UI test cases", "write API test cases" | `huong-write-testcases` |
+| "record the login flow" | `huong-locator-recorder` |
+| "find bugs on this branch" | `huong-bug-finder` |
+| "summarize merge", "what should I retest" | `huong-merge-summarizer` |
+| "watch feature/test", "stop watching" | none, it runs the watch script |
+| "uplift playwright UI report" | `huong-report-uplifter` (needs the `uplift-playwright-ui-report` skill folder) |
+
+- **It starts the job directly**, without a list to choose from. It asks only if your words fit two jobs, such as "write test cases" without a screen or an endpoint.
+- **With or without `/huong-agent`:** plain text works when Claude Code recognizes the request as one of these jobs. Type `/huong-agent` in front to be sure.
+- **Several jobs, or a goal:** it chooses the agents and runs them one after another. It tells you the order first, and reuses the model and the reports of the earlier jobs.
+- **The agents still ask you** for the model, their concerns and missing files. `huong-agent` never answers for you.
+- It is a skill that runs in the main chat, not a subagent, because a subagent cannot reliably ask you questions.
+- All other commands, such as `/analyze-req`, still work.
+
+File: `skills/huong-agent/SKILL.md`. To add a new agent, add one row to its table and the job to its `description`.
 
 ## Use
 ```
@@ -37,7 +64,7 @@ The report goes to `qe-reports/<feature>-analysis.md`. Your main chat only gets 
 
 ## Why it is cheap on tokens
 - All reading happens in the subagent's own context; only the concerns and the summary come back.
-- `disable-model-invocation: true`: the skill is not loaded unless you type the command.
+- `disable-model-invocation: true`: the skill is not loaded unless you type the command or `huong-agent` starts it. Only the description of `huong-agent` (about 500 characters) is added to your other chats, so that it recognizes your requests.
 - `omitClaudeMd: true` and a 15-line system prompt: no repo instructions loaded.
 - Model `sonnet` with `effort: medium` (switch to `haiku` for small features).
 - Reference files are read only when a step needs them.

@@ -17,11 +17,38 @@ A Cursor subagent plus a `/analyze-req` skill that checks a requirement against 
 - One project: copy the `.cursor/` folder into the project root.
 - All projects: copy `agents/` and `skills/` into `~/.cursor/`. The subagent looks for the reference files in both places.
 - Upgrading from the old `req-analyst` name: delete `req-analyst.md` from `.cursor/agents/` or `~/.cursor/agents/`.
-- Restart Cursor. Check that typing `/analyze-req` in Agent chat finds the skill and that `huong-req-analyst` is listed under subagents.
+- Restart Cursor. Check that typing `/huong-agent` and `/analyze-req` in Agent chat finds the skills and that `huong-req-analyst` is listed under subagents.
 
 ## Connect sources (once)
 - Figma: add the Figma MCP server in Cursor Settings > MCP (or `.cursor/mcp.json`) and sign in.
 - Private links (Confluence, Jira, Drive...): add that tool's MCP server too. Local folders are read directly.
+
+## One agent for everything: huong-agent
+Say what you need, and `huong-agent` starts the right agent. You do not have to know or type the other commands.
+```
+analyst requirement @docs/login ; SD @login-sd.pdf
+/huong-agent find bugs on branch feature/voucher with @voucher-analysis.md
+/huong-agent prepare the testing of the login feature: @docs/login ; SD @login-sd.pdf ; figma <link>
+```
+| Say, for example | Agent it starts |
+|---|---|
+| "analyst requirement" | `huong-req-analyst` |
+| "analyze gap", "what breaks in the code if we build this" | `huong-gap-analyst` |
+| "write UI test cases", "write API test cases" | `huong-write-testcases` |
+| "record the login flow" | `huong-locator-recorder` |
+| "find bugs on this branch" | `huong-bug-finder` |
+| "summarize merge", "what should I retest" | `huong-merge-summarizer` |
+| "watch feature/test", "stop watching" | none, it runs the watch script |
+| "uplift playwright UI report" | `huong-report-uplifter` (needs the `uplift-playwright-ui-report` skill folder) |
+
+- **It starts the job directly**, without a list to choose from. It asks only if your words fit two jobs, such as "write test cases" without a screen or an endpoint.
+- **With or without `/huong-agent`:** plain text works when Cursor recognizes the request as one of these jobs. Type `/huong-agent` in front to be sure.
+- **Several jobs, or a goal:** it chooses the agents and runs them one after another. It tells you the order first, and reuses the model and the reports of the earlier jobs.
+- **The agents still ask you** for the model, their concerns and missing files. `huong-agent` never answers for you.
+- It is a skill that runs in the main chat, not a subagent, because a subagent cannot reliably ask you questions.
+- All other commands, such as `/analyze-req`, still work.
+
+File: `skills/huong-agent/SKILL.md`. To add a new agent, add one row to its table and the job to its `description`.
 
 ## Use
 ```
@@ -39,11 +66,11 @@ The report goes to `qe-reports/<feature>-analysis.md`. Your main chat only gets 
 
 ## Why it is cheap on tokens
 - The subagent has its own context: all documents and Figma data stay there, and only the summary comes back.
-- `disable-model-invocation: true`: the skill loads only when you type `/analyze-req`.
+- `disable-model-invocation: true`: the skill loads only when you type `/analyze-req` or when `huong-agent` starts it.
 - The skill is short and only orchestrates; the steps live in the subagent; the reference files are read only at the step that needs them.
 - Index first, read second: folders are searched before reading; Figma uses metadata first, design context on chosen frames only, max 3 screenshots.
 - `focus=` limits a big spec to one area.
-- No always-apply rules: nothing is added to your other chats.
+- No always-apply rules. Only the description of `huong-agent` (about 500 characters) is added to your other chats, so that it recognizes your requests. It opens only the one skill that the job needs.
 
 ## Rules the analyst follows
 1. Sources are the requirement, solution design and Figma only. It never reads or cites source code, even if the code is in the workspace.
