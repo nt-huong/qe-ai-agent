@@ -1,14 +1,14 @@
 ---
 name: write-tsc-ui
 description: Write UI test cases from a finalized requirement analysis report, as .md, .html and Excel files. Run with /write-tsc-ui followed by the report, requirement, solution design and Figma links or folders.
-argument-hint: report=<analysis file> req=<link|folder> sd=<link|folder> figma=<link> [focus=<area>] [out=<file>]
+argument-hint: report=<analysis file> [gap=<gap report>] req=<link|folder> sd=<link|folder> figma=<link> [focus=<area>] [out=<file>]
 disable-model-invocation: true
 ---
 You orchestrate; the `huong-write-testcases` subagent reads the documents and writes the test cases. Do not read the report, requirement, SD, Figma, the test case file or any code yourself.
 
 Input: $ARGUMENTS
 
-1. Check the input: `report`, `req`, `sd` and `figma` are required. If one is missing, ask for it and wait.
+1. Check the input: `report`, `req`, `sd` and `figma` are required. `gap` (the report from `/analyze-gap`) is always optional. If a required one is missing, ask for it and wait.
 2. Choose the model
    - If a model was already chosen earlier in this chat (also by `/analyze-req`), reuse it.
    - Otherwise ask with AskUserQuestion: "Which model should I use to write the test cases?" options: sonnet, opus, haiku, fable. Wait for the answer.
@@ -16,7 +16,7 @@ Input: $ARGUMENTS
    - Tell the user once: "This main session still runs on the model in /model; switch it too if you want everything on it."
 3. If a Figma link is given and no Figma MCP tool is available, stop and ask the user to connect it (`/mcp`).
 4. Launch `huong-write-testcases` with the chosen model and this prompt: `MODE UI, PHASE 1` + the user's input exactly as written.
-5. If the reply starts with `BLOCKED`, show it and stop. For a report that is not FINAL, tell the user to finish `/analyze-req` first.
+5. If the reply starts with `BLOCKED`, show it and stop. For a report that is not FINAL, tell the user to finish `/analyze-req` (or `/analyze-gap` for the gap report) first.
 6. If there are concerns, show them as is and ask the user to answer by number ("skip" is fine). Wait. Then launch the subagent again with the same model and `MODE UI, PHASE 2`, the file path, the concerns and the answers.
 7. Convert the file. The scripts are in `.claude/skills/write-tsc-shared/` (or `~/.claude/skills/write-tsc-shared/`). Use `python`, or `py` / `python3` if that is not found:
    ```

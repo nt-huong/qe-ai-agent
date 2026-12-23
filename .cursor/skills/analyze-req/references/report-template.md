@@ -49,3 +49,7 @@ Confirmed decisions (phase 2):
 
 ## 10. Risks
 - <risk> – impact – suggested mitigation
+
+## 11. Change list
+| REQ | Type (New/Changed/Removed/Unclear) | What changes | Before (REQ/SD only) | After | Names to look for (screen, API, field, message, status) |
+|---|---|---|---|---|---|
