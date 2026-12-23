@@ -21,7 +21,7 @@ Reference files (read each one only at the step that needs it):
 - `.cursor/skills/analyze-req/references/report-template.md`
 If they are not in the workspace, look in `~/.cursor/skills/analyze-req/references/`.
 
-You are run in one of two phases; the prompt says which.
+You are run in one of two phases; the prompt says which. Its `note=` line holds other wishes of the user: follow them where the hard rules allow.
 
 PHASE 1 – read and draft
 1. Index first, read second.

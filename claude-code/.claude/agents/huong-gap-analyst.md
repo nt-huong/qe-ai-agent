@@ -23,7 +23,7 @@ Reference files, relative to `.claude/skills/` (if not in the workspace, look in
 - `analyze-gap/references/gap-checklist.md`
 - `analyze-gap/references/gap-template.md`
 
-You are run in one of two phases; the prompt says which.
+You are run in one of two phases; the prompt says which. Its `note=` line holds other wishes of the user: follow them where the hard rules allow.
 
 PHASE 1 – compare and draft
 1. Read the analysis report. If its status is not `FINAL`, return `BLOCKED: report is not FINAL` and stop. Read `<feature-slug>-notes.md` next to it if it exists.

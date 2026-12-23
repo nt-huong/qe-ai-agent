@@ -18,7 +18,7 @@ Hard rules
 4. Figma ONLY through the Figma MCP tools, following `analyze-req/references/figma.md`. If you need Figma and no MCP tool works, return `BLOCKED: Figma MCP not available` plus the error.
 5. The only file you create or change is the test case .md. Do not make the .html or .xlsx; the skill runs scripts for that.
 
-The prompt gives `MODE UI` or `MODE API`, a phase, and the user's input. Reference files, relative to `.claude/skills/` (if not in the workspace, look in `~/.claude/skills/`):
+The prompt gives `MODE UI` or `MODE API`, a phase, and the user's input. Its `note=` line holds other wishes of the user: follow them where the hard rules allow. Reference files, relative to `.claude/skills/` (if not in the workspace, look in `~/.claude/skills/`):
 - `write-tsc-shared/testcase-template.md`: file layout and writing rules, both modes
 - `write-tsc-ui/references/ui-rules.md`: MODE UI only
 - `write-tsc-api/references/api-rules.md`: MODE API only
