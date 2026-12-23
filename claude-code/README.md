@@ -1,10 +1,11 @@
-# QE requirement analyst (Claude Code)
+# QE agents (Claude Code)
 
-A subagent plus one command that checks a requirement against its solution design and Figma design, and writes a report of conflicts, gaps, open questions, acceptance criteria and test scenarios.
+**New here? Start with the guide in the [main README](../README.md).** It covers installing, a first run on a sample, and changing the agents for your team. This page has the details of each job in Claude Code.
 
 ## Files
 ```
 .claude/
+  skills/huong-agent/SKILL.md           # /huong-agent: starts the right agent for a request
   agents/huong-req-analyst.md                 # the subagent (model you pick, no Edit/Bash, skips CLAUDE.md)
   skills/analyze-req/SKILL.md           # the /analyze-req command, runs inside the subagent
   skills/analyze-req/references/
@@ -16,11 +17,18 @@ A subagent plus one command that checks a requirement against its solution desig
 ## Install
 - One project: copy the `.claude/` folder into the project root.
 - All projects: copy `agents/` and `skills/` into `~/.claude/`.
-- Restart Claude Code, then check `/agents` lists `huong-req-analyst` and typing `/analyze-req` autocompletes.
+- Restart Claude Code, then check `/agents` lists `huong-req-analyst` and typing `/huong-agent` and `/analyze-req` autocompletes.
 
 ## Connect sources (once)
 - Figma: add the Figma MCP server (`claude mcp add ...` per Figma's docs) and sign in. Check with `/mcp`.
 - Private links (Confluence, Jira, Drive...): add that tool's MCP server too. Public links are read with WebFetch; local folders are read directly.
+
+## One agent for everything: huong-agent
+Say what you need, with or without `/huong-agent` in front, and it starts the right agent:
+```
+/huong-agent analyst requirement @docs/login ; SD @login-sd.pdf
+```
+What you can ask, a sample to try and how to change it for your team are in the [main README](../README.md). The commands below still work on their own.
 
 ## Use
 ```
@@ -37,7 +45,7 @@ The report goes to `qe-reports/<feature>-analysis.md`. Your main chat only gets 
 
 ## Why it is cheap on tokens
 - All reading happens in the subagent's own context; only the concerns and the summary come back.
-- `disable-model-invocation: true`: the skill is not loaded unless you type the command.
+- `disable-model-invocation: true`: the skill is not loaded unless you type the command or `huong-agent` starts it. Only the description of `huong-agent` (about 500 characters) is added to your other chats, so that it recognizes your requests.
 - `omitClaudeMd: true` and a 15-line system prompt: no repo instructions loaded.
 - Model `sonnet` with `effort: medium` (switch to `haiku` for small features).
 - Reference files are read only when a step needs them.
