@@ -23,6 +23,11 @@ module.exports = function probe({ binding, testIds, helpersOnly }) {
   // Long numbers and hashes usually change between runs or environments.
   const stable = value => value.length > 0 && value.length <= 80 && !/\d{3,}/.test(value) && !/\n/.test(value)
     && !value.split(/[^A-Za-z0-9]+/).some(looksGenerated);
+  // CSS modules add a hash after "__": card_title__d-X-K. A plain "card__title" is not one.
+  function hashedClass(name) {
+    const tail = (/__([\w-]{4,10})$/.exec(name) || [])[1];
+    return Boolean(tail) && (/module_/i.test(name) || /[A-Z\d]/.test(tail) && !/^[a-z]{2,}([A-Z][a-z]+)*\d?$/.test(tail));
+  }
   function looksGenerated(part) {
     if (part.length < 4) return false;
     if (/\d/.test(part) && /[A-Za-z]/.test(part) && !/^[A-Za-z]+\d{1,2}$/.test(part)) return true;
@@ -35,7 +40,7 @@ module.exports = function probe({ binding, testIds, helpersOnly }) {
   const GENERIC = /^(btn|button|icon|fa|fas|far|fab|material-icons|row|container|item|box|wrapper|inner|content|flex|grid|block|inline|relative|absolute|fixed|sticky|table|link|image|img)$/i;
   function classes(el) {
     return [...el.classList].filter(name => /^[A-Za-z][\w-]*$/.test(name) && !UTILITY.test(name) && !STATE.test(name)
-      && !GENERATED_PREFIX.test(name) && !name.split(/[-_]+/).some(looksGenerated) && !/\d{2,}/.test(name));
+      && !GENERATED_PREFIX.test(name) && !hashedClass(name) && !name.split(/[-_]+/).some(looksGenerated) && !/\d{2,}/.test(name));
   }
   const specific = name => !GENERIC.test(name) && (/[-_]/.test(name) || name.length >= 8);
 
@@ -181,6 +186,7 @@ module.exports = function probe({ binding, testIds, helpersOnly }) {
   const RECORDER_CURSOR = 'data-pw-cursor';
   const WATCH_MS = 700;
   const NOISE_MS = 3000;
+  const MAX_TEXT = 80;
   const noisy = new Map(); // element -> last time it changed by itself
   let watching = null;
 
@@ -199,14 +205,16 @@ module.exports = function probe({ binding, testIds, helpersOnly }) {
     return cursor;
   }
 
-  // The text exactly under the pointer. Empty when the user clicked beside it.
+  // The text exactly under the pointer. Empty when the user clicked beside it. Of a long text
+  // with other elements in it, only the clicked part.
   function textAt(event, el) {
     for (const node of el.childNodes) {
       if (node.nodeType !== Node.TEXT_NODE || !clean(node.data)) continue;
       const range = document.createRange();
       range.selectNodeContents(node);
       for (const box of range.getClientRects())
-        if (event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom) return clean(el.textContent);
+        if (event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom)
+          return clean(el.textContent.length > MAX_TEXT ? node.data : el.textContent);
     }
     return '';
   }
@@ -234,9 +242,18 @@ module.exports = function probe({ binding, testIds, helpersOnly }) {
 
   // ---------- Events ----------
 
+  // Personal data by what the page says about the field, so it works in any language.
+  function personal(el) {
+    const uses = (el.getAttribute('autocomplete') || '').toLowerCase().split(/\s+/);
+    if (el.type === 'email' || el.getAttribute('inputmode') === 'email' || uses.includes('email')) return 'email';
+    if (el.type === 'tel' || uses.some(use => /^tel(-|$)/.test(use))) return 'phone';
+    return uses.some(use => /^cc-/.test(use)) ? 'card' : '';
+  }
+
   const now = Date.now.bind(Date); // kept, because a page can replace its clock
   const secret = new WeakSet(); // still a password after "show password" makes it a text field
   let last;
+  let pressed;
   function report(kind, event) {
     const at = now();
     const deepest = event.composedPath()[0];
@@ -248,17 +265,28 @@ module.exports = function probe({ binding, testIds, helpersOnly }) {
       for (let up = el; up; up = parentOf(up)) if (up.matches(INTERACTIVE)) { el = up; break; }
     if (kind === 'focus' && el === last) return; // the click on it was already reported
     last = el;
-    const data = { kind, at, tag: el.localName, password: secret.has(el), candidates: [], token: `${Date.now()}-${Math.random()}` };
+    const data = { kind, at, tag: el.localName, password: secret.has(el), personal: personal(el), frame: window !== top, candidates: [], token: `${Date.now()}-${Math.random()}` };
     try { data.candidates = describe(el); } catch { /* keep the recorder's locator */ }
     try { data.copy = copyPage(el); } catch { /* go on without the comparison */ }
     if (kind === 'pointer') {
       data.clickable = clickable(deepest);
       data.text = textAt(event, deepest);
+      const link = el.closest('a[href]');
+      if (link && /^http/.test(link.href) && !link.hasAttribute('download')) data.link = link.href;
+      // Playwright's recorder leaves these to the browser, and a click in a text field only sets the focus.
+      data.quiet = el.localName === 'select' || el.localName === 'option' || el.localName === 'textarea' || el.isContentEditable
+        || el.localName === 'input' && !/^(button|submit|reset|image|checkbox|radio)$/.test(el.type);
+      pressed = event.button === 0 ? data.token : null;
       watchEffect(data.token);
     }
     window[binding](data);
   }
   addEventListener('pointerdown', event => report('pointer', event), true);
+  // A press that ends in a click. Dragging, scrolling and keyboard clicks are not included.
+  addEventListener('click', event => {
+    if (pressed && event.isTrusted && event.detail) window[binding]({ kind: 'clicked', token: pressed });
+    pressed = null;
+  }, true);
   addEventListener('focusin', event => report('focus', event), true);
   addEventListener('keydown', () => window[binding]({ kind: 'key', at: now() }), true); // the time only, never the key
 };

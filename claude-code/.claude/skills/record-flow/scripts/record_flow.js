@@ -18,7 +18,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const probe = require('./page_probe.js');
-const { analyzeActions, VALUE } = require('./locator_lab.js');
+const { openLab, matchClicks, matchOthers, analyzeActions, VALUE } = require('./locator_lab.js');
 
 // Pinned: the recorder is driven through parts of Playwright that are not a documented API.
 const PLAYWRIGHT_VERSION = '1.66.1';
@@ -31,6 +31,8 @@ const SECRET_FIELD = new RegExp(
   ['password', 'passcode', 'passphrase', 'passwd', '\\bpass\\b', '\\bpwd', '\\bpin\\b', '\\botp', 'one[ -]?time',
     'secret', 'token', '\\bcv[vc]\\b', 'security code', 'verification code', 'auth(entication)? code',
     'mật khẩu', 'mã xác (thực|nhận)', 'mã pin'].join('|'), 'i');
+// Also as it can stand in a locator: with escaped dots, or cut off after the "@".
+const EMAIL = /(?:[\p{L}\d_%+-]|\\?\.)+@(?:(?:[\p{L}\d-]+\\?\.)+\p{L}{2,}|(?![\p{L}\d]))/gu;
 const SECRET_PARAM = /pass|pwd|token|secret|code|session|sid|auth|key|sig|state|nonce|ticket|saml/i;
 
 class UserError extends Error {}
@@ -138,11 +140,17 @@ async function runRecorder(options, paths, playwright) {
   const actions = [];
   const visits = []; // pages opened while recording
   const probes = []; // what the page reported, with the time of each event
+  const modes = [{ at: 0, mode: 'recording' }];
+  recorder.on('modeChanged', mode => modes.push({ at: Date.now(), mode }));
   const binding = '__huongRecorder';
   const clicks = new Map(); // token -> pointer probe
   await context.exposeBinding(binding, ({ page }, data) => {
     if (data.kind === 'effect') {
       if (clicks.has(data.token)) clicks.get(data.token).changed = data.changed;
+      return;
+    }
+    if (data.kind === 'clicked') {
+      if (clicks.has(data.token)) clicks.get(data.token).clicked = true;
       return;
     }
     data.pageGuid = page._guid;
@@ -176,12 +184,27 @@ async function runRecorder(options, paths, playwright) {
   });
   await closed;
   if (finishing) await finishing.catch(() => {});
-  assignProbes(actions, probes);
-  assignVisits(actions, visits);
+  const mode = at => modes.filter(item => item.at <= at).pop().mode;
+  // With the text, visible or value button on, a press picks an element and is not a click.
+  for (const item of probes) if (item.kind === 'pointer') item.checking = mode(item.at) !== 'recording';
+  assignFields(actions, probes);
   console.log('CHECKING: testing the locators on copies of the pages you used...');
-  await analyzeActions(actions, { ...playwright, testIds, launchOptions })
-    .catch(error => console.log(`WARNING: similar elements could not be compared: ${error.message.split('\n')[0]}`));
-  return actions;
+  let all = actions;
+  let lab;
+  try {
+    lab = await openLab({ ...playwright, testIds, launchOptions });
+    all = await matchClicks(lab, actions, probes.filter(item => item.kind === 'pointer'));
+    await matchOthers(lab, all, probes);
+    assignVisits(all, visits);
+    await analyzeActions(lab, all);
+  } catch (error) {
+    console.log(`WARNING: the locators could not be tested, so check them yourself: ${error.message.split('\n')[0]}`);
+    if (!all.some(action => action.pageAfter)) assignVisits(all, visits);
+  } finally {
+    if (lab) await lab.close();
+    for (const item of probes) delete item.copy;
+  }
+  return all;
 }
 
 async function findRecorder(context) {
@@ -208,17 +231,15 @@ function collectActions(recorder, actions) {
   });
 }
 
-// The recorder's report and the page's report of one click can arrive in any order, so they are
-// matched by the time of the event in the page.
-function assignProbes(actions, probes) {
+// What the page says about a field: password, email and so on. The field can be one of the last
+// few in use, because the reports arrive in any order. matchOthers finds the exact one later.
+function assignFields(actions, probes) {
   const sorted = [...probes].sort((a, b) => a.at - b.at);
   for (const action of actions) {
-    const last = (...kinds) => sorted.filter(item => item.pageGuid === action.pageGuid && item.at <= action.at && kinds.includes(item.kind)).pop();
-    const typed = ['fill', 'press', 'select', 'setInputFiles'].includes(action.name);
-    action.probe = typed ? last('focus', 'pointer') : last('pointer');
-    // A click can be reported after the page it opened, so use the time of the click itself.
-    const trigger = action.name === 'press' ? last('key') : ['click', 'check', 'uncheck'].includes(action.name) ? last('pointer') : null;
-    if (trigger) action.at = trigger.at;
+    const before = sorted.filter(item => item.pageGuid === action.pageGuid && item.at <= action.at);
+    action.nearFields = before.filter(item => ['pointer', 'focus'].includes(item.kind)).slice(-3);
+    const key = action.name === 'press' && before.filter(item => item.kind === 'key').pop();
+    if (key) action.at = key.at;
   }
 }
 
@@ -233,8 +254,17 @@ async function notePage(page, visits) {
 function assignVisits(actions, visits) {
   for (const visit of visits) {
     const cause = actions.filter(item => item.pageGuid === visit.pageGuid && item.at <= visit.at).pop();
-    if (cause && ['click', 'press', 'check', 'uncheck', 'select'].includes(cause.name)) cause.pageAfter = visit;
+    if (!cause || !['click', 'press', 'check', 'uncheck', 'select'].includes(cause.name)) continue;
+    cause.pageAfter = visit;
+    cause.pagesAfter = [...(cause.pagesAfter || []), visit.url];
   }
+}
+
+// A link that opened another page than it points to: a redirect, or a click that is not in the recording.
+function otherPage({ name, probe, pagesAfter }) {
+  if (name !== 'click' || !probe || !probe.link || !pagesAfter) return '';
+  const place = value => { const url = new URL(value); return url.origin + url.pathname.replace(/\/$/, ''); };
+  return pagesAfter.some(url => place(url) === place(probe.link)) ? '' : probe.link;
 }
 
 // ---------- Cleaning ----------
@@ -301,15 +331,27 @@ function rateLocator(locator, code) {
 
 // Keeps the recorder's locator, unless it is weak and the page offered a better one.
 function chooseLocator(action, iso) {
+  const chosen = pickLocator(action, iso);
+  if (chosen.quality.startsWith('Good') && !action.pattern && hasKnownWord(chosen.code, action.knownWords)) chosen.quality = 'Check: contains part of a value that may change';
+  return chosen;
+}
+
+// "Holland Bovine" fits only one product when "Bovine Collagen 90 Tablets" is a recorded value.
+function hasKnownWord(code, known = new Set()) {
+  const texts = code.replace(/getByRole\('\w+'/g, '').replace(/\b(getBy\w+|locator|filter|hasText|name|exact|level|description|contentFrame)\b/g, '').toLowerCase();
+  return texts.split(/[^\p{L}\p{M}]+/u).some(word => known.has(word)) || [...known].some(value => /[^\p{Script=Latin}\s\d]/u.test(value) && texts.includes(value));
+}
+
+function pickLocator(action, iso) {
   const parse = selector => JSON.parse(iso.asLocator('jsonl', selector));
   const locator = parse(action.selector);
   const code = iso.asLocator('javascript', action.selector);
   const quality = rateLocator(locator, code);
   if (action.fixed) return { selector: action.fixed.code, ...action.fixed };
   const own = { selector: action.selector, code, quality, foundBy: foundBy(locator) };
-  if (action.textCheck && own.foundBy === 'Text') own.quality = 'Check: found by its own text';
+  if (action.aboutText && own.foundBy === 'Text') own.quality = 'Check: found by its own text';
   const numberInName = quality === NUMBER;
-  if (!action.probe || !(quality.startsWith('Weak') || numberInName)) return own;
+  if (!action.probe || action.differs || !(quality.startsWith('Weak') || numberInName)) return own;
   const last = lastPart(locator);
   if (last.kind === 'default' && /^[a-z][a-z0-9]*$/.test(last.body) && last.body !== action.probe.tag) return own;
   const better = action.probe.candidates.find(item => !numberInName || item.by === 'Attribute');
@@ -359,7 +401,7 @@ function cleanUrl(value) {
   try { url = new URL(value); } catch { return { origin: '', path: value }; }
   if (!/^https?:$/.test(url.protocol)) return { origin: '', path: value };
   for (const key of [...url.searchParams.keys()])
-    if (SECRET_PARAM.test(key)) url.searchParams.set(key, 'HIDDEN');
+    if (SECRET_PARAM.test(key) || personalShape(url.searchParams.get(key))) url.searchParams.set(key, 'HIDDEN');
   if (/[=]/.test(url.hash)) url.hash = '';
   return { origin: url.origin, path: url.pathname + url.search + url.hash };
 }
@@ -428,39 +470,59 @@ function buildDraft(actions, options, iso) {
     const value = action.name === 'fill' ? action.text : action.name === 'assertValue' ? action.value : '';
     if (!value || hidden.has(value)) continue;
     const name = read(action);
+    const fields = action.probe ? [action.probe] : action.nearFields || [];
     // A field without a readable name could be a password field.
-    if (!name || isSecret(name) || (action.probe && action.probe.password)) hidden.set(value, placeholder(name, usedNames));
+    const secret = !name || isSecret(name) || fields.some(field => field.password);
+    const personal = (action.probe && action.probe.personal) || personalShape(value);
+    if (secret || personal) hidden.set(value, placeholder(name || personal, usedNames));
   }
   const hide = text => {
     if (hidden.has(text)) return hidden.get(text);
     for (const [value, mask] of hidden) if (value.length >= 6) text = text.split(value).join(mask);
-    return text;
+    return text.replace(EMAIL, found => {
+      const email = found.replace(/\\/g, '');
+      const known = [...hidden.keys()].find(value => value.startsWith(email));
+      if (!known) hidden.set(email, placeholder('email', usedNames));
+      return hidden.get(known || email);
+    });
+  };
+  const addElement = (key, element) => {
+    if (!idBySelector.has(key)) {
+      idBySelector.set(key, `E${idBySelector.size + 1}`);
+      elements[idBySelector.get(key)] = element;
+    }
+    return idBySelector.get(key);
+  };
+  const describeElement = (name, { code, foundBy: by, quality }) => {
+    const safeCode = hide(code);
+    return { name: hide(name), locator: safeCode, foundBy: by, quality: safeCode === code ? quality : 'Weak: contained a hidden value' };
   };
 
   for (const action of kept) {
     if (!pages.has(action.pageGuid)) pages.set(action.pageGuid, pages.size + 1);
-    const [label, rawValue] = describeAction(action);
+    const [label, rawValue] = action.choices ? ['Expect to contain text', ''] : describeAction(action);
     const step = { n: steps.length + 1, action: label, value: hide(rawValue) };
     if (action.name === 'navigate') {
       const url = cleanUrl(action.url);
       step.value = hide(url.origin === baseUrl ? url.path : url.origin + url.path);
     }
-    if (action.textCheck) Object.assign(step, textCheck(action, hide));
+    if (action.choices) Object.assign(step, { kind: 'choose', texts: action.choices.map(hide) });
+    else if (action.missed) Object.assign(step, { kind: 'ask', ...(action.probe.text ? { text: hide(action.probe.text) } : {}), why: 'the recorder missed this click' });
+    else if (action.unsure) Object.assign(step, { kind: 'which', why: 'the recorder and the page report different elements' });
+    else if (action.textCheck) Object.assign(step, textCheck(action, hide));
     if (action.selector) {
       const chosen = chooseLocator(action, iso);
       // The same fixed locator with another value is another element, for example the price of a second product.
-      const key = `${chosen.selector}|${action.pattern ? action.pattern.code + action.pattern.value : ''}`;
-      if (!idBySelector.has(key)) {
-        const id = `E${idBySelector.size + 1}`;
-        idBySelector.set(key, id);
-        const safeCode = hide(chosen.code);
-        elements[id] = { name: hide(read(action)), locator: safeCode, foundBy: chosen.foundBy,
-          quality: safeCode === chosen.code ? chosen.quality : 'Weak: contained a hidden value' };
-        const { pattern } = action;
-        if (pattern && hide(pattern.code + pattern.value) === pattern.code + pattern.value)
-          elements[id].pattern = { locator: pattern.code, value: pattern.value, tested: pattern.tested, foundBy: pattern.foundBy };
+      const key = `${chosen.code}|${action.pattern ? action.pattern.code + action.pattern.value : ''}`;
+      const element = describeElement(read(action), chosen);
+      const { pattern } = action;
+      if (pattern && hide(pattern.code) === pattern.code)
+        element.pattern = { locator: pattern.code, value: hide(pattern.value), tested: pattern.tested, foundBy: pattern.foundBy };
+      step.element = addElement(key, element);
+      if (action.unsure) {
+        const recorded = { selector: action.recorderSelector };
+        step.recorderElement = addElement(`${recorded.selector}|recorder`, describeElement(read(recorded), chooseLocator(recorded, iso)));
       }
-      step.element = idBySelector.get(key);
     }
     const tab = pages.get(action.pageGuid);
     if (tab > 1) step.tab = tab;
@@ -472,13 +534,36 @@ function buildDraft(actions, options, iso) {
       const url = cleanUrl(action.pageAfter.url);
       step.pageAfter = hide(`${url.origin === baseUrl ? url.path : url.origin + url.path} "${action.pageAfter.title}"`);
     }
+    const link = otherPage(action);
+    if (link) {
+      const url = cleanUrl(link);
+      step.linkTo = hide(url.origin === baseUrl ? url.path : url.origin + url.path);
+    }
     const before = steps[steps.length - 1];
     // Clicking the same text again checks nothing new.
     if (before && step.kind && step.kind === before.kind && step.element === before.element && step.text === before.text) continue;
     steps.push(step);
   }
+  const needed = [...hidden.values()].filter(mask => steps.some(step => [step.value, step.text, ...(step.texts || [])].join(' ').includes(mask)));
   return { flow: options.name, testcase: options.testcase || '', baseUrl, device: options.device || '',
-    login: options.login === 'use' ? 'saved login' : '', recorded: today(), hidden: [...hidden.values()], steps, elements };
+    login: options.login === 'use' ? 'saved login' : '', recorded: today(), hidden: needed, steps, elements };
+}
+
+// Values that are private whatever the field is called.
+function personalShape(value) {
+  if (value.match(EMAIL)) return 'email';
+  const digits = value.replace(/[\s().-]/g, '');
+  if (/^(\+|00)\d{8,15}$/.test(digits)) return 'phone';
+  return /^\d{13,19}$/.test(digits) && passesCardCheck(digits) ? 'card number' : '';
+}
+
+// The check digit that every payment card number has.
+function passesCardCheck(digits) {
+  const sum = [...digits].reverse().reduce((total, digit, i) => {
+    const value = Number(digit) * (i % 2 ? 2 : 1);
+    return total + (value > 9 ? value - 9 : value);
+  }, 0);
+  return sum % 10 === 0;
 }
 
 // A click on plain text that changed nothing is a check of that text. In doubt, the user decides.
@@ -596,8 +681,10 @@ async function record(options) {
     // Reusable locators: the name of the changing value, or "" to keep the locator fixed.
     parameters: Object.fromEntries(Object.entries(draft.elements).filter(([, item]) => item.pattern)
       .map(([id, item]) => [id, item.known ? parameterName(item.known[0]) : ''])),
-    // What a click on text was: "check", "click" or "skip".
-    clicks: Object.fromEntries(draft.steps.filter(step => step.kind).map(step => [step.n, step.kind === 'check' ? 'check' : ''])),
+    // "check", "click" or "skip". For two different elements: "page", "recorder" or "skip".
+    clicks: Object.fromEntries(draft.steps.filter(step => step.kind && step.kind !== 'choose').map(step => [step.n, step.kind === 'check' ? 'check' : ''])),
+    // The text to check in a large block, a list of texts, or "skip".
+    texts: Object.fromEntries(draft.steps.filter(step => step.kind === 'choose').map(step => [step.n, ''])),
     replace: [],
     title: '',
     summary: [{ from: 1, to: draft.steps.length, step: '', expected: '', source: '' }],
@@ -606,7 +693,7 @@ async function record(options) {
   const count = word => Object.values(draft.elements).filter(item => item.quality.startsWith(word)).length;
   console.log(`DRAFT: ${rel(paths.draft)}\nNAMES: ${rel(paths.names)}`);
   console.log(`STEPS: ${draft.steps.length}  ELEMENTS: ${Object.keys(draft.elements).length}  WEAK: ${count('Weak')}  CHECK: ${count('Check')}  HIDDEN VALUES: ${draft.hidden.length}`);
-  console.log(`REUSABLE: ${Object.values(draft.elements).filter(item => item.pattern).length}  TEXT CHECKS: ${draft.steps.filter(step => step.kind === 'check').length}  TO ASK: ${draft.steps.filter(step => step.kind === 'ask').length}`);
+  console.log(`REUSABLE: ${Object.values(draft.elements).filter(item => item.pattern).length}  TEXT CHECKS: ${draft.steps.filter(step => step.kind === 'check').length}  TO ASK: ${draft.steps.filter(step => step.kind && step.kind !== 'check').length}`);
 }
 
 // One line per step and element, so the agent reads as little as possible.
@@ -641,10 +728,20 @@ function applyAnswers(draft, names) {
   const problems = [];
   for (const step of draft.steps) {
     if (!step.kind) continue;
+    if (step.kind === 'choose') {
+      const texts = [(names.texts || {})[step.n]].flat().filter(Boolean);
+      const wrong = texts.find(text => text !== 'skip' && !step.texts.includes(text));
+      if (!texts.length || wrong) problems.push(`step ${step.n} (a large block was checked): ${wrong ? `"${wrong}" is not one of its texts` : 'say which text matters, or skip'}`);
+      if (texts.includes('skip')) step.skipped = true;
+      else step.values = texts;
+      continue;
+    }
     const answer = (names.clicks || {})[step.n];
-    if (!['check', 'click', 'skip'].includes(answer)) problems.push(`step ${step.n} (${step.why || step.text}): say check, click or skip`);
+    const allowed = step.kind === 'which' ? ['page', 'recorder', 'skip'] : ['check', 'click', 'skip'];
+    if (!allowed.includes(answer)) problems.push(`step ${step.n} (${step.why || step.text}): say ${allowed.slice(0, 2).join(', ')} or skip`);
     if (answer === 'check' && step.text) Object.assign(step, { action: 'Expect text', value: step.text });
     if (answer === 'check' && !step.text) step.action = 'Expect visible';
+    if (answer === 'recorder') step.element = step.recorderElement;
     if (answer === 'skip') step.skipped = true;
   }
   for (const [id, element] of Object.entries(draft.elements)) {
@@ -772,7 +869,8 @@ function save(options) {
     const screen = screenOf.get(step.n);
     const notes = [step.tab ? `tab ${step.tab}` : '', step.note || ''].filter(Boolean).join(', ');
     const element = step.element ? [finalName.get(`${screen}|${step.element}`), draft.elements[step.element].value].filter(Boolean).join(', ') : '';
-    out.push(`| ${++number} | ${cell(savedScreen.get(screen) || screen)} | ${step.action}${notes ? ` (${notes})` : ''} | ${cell(element)} | ${step.value ? codeCell(step.value) : ''} |`);
+    for (const value of step.values || [step.value])
+      out.push(`| ${++number} | ${cell(savedScreen.get(screen) || screen)} | ${step.action}${notes ? ` (${notes})` : ''} | ${cell(element)} | ${value ? codeCell(value) : ''} |`);
   }
   writeLocators(paths.locators, screens);
   writeFile(paths.flow, out.join('\n') + '\n');

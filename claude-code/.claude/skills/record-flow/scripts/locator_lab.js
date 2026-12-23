@@ -2,11 +2,12 @@
 /*
  * Tests locators on the page copies that page_probe.js made at each click, with Playwright's
  * own engine and without touching the real site. For every element it
- * - checks that the recorder's locator matches the element that was clicked, and corrects it;
+ * - pairs each click of the recorder with the element the page reported, and finds missed clicks;
  * - compares the element with similar ones on the page. What stays the same is kept, what
  *   changes becomes a parameter. A pattern is kept only if the value of each similar element
  *   finds that element and no other;
- * - finds a locator for a text check that does not depend on the text itself.
+ * - finds a locator for a text check that does not depend on the text itself, and reduces a
+ *   check of a whole block to one text.
  *
  * Nothing here knows about a site, a language or a currency.
  */
@@ -15,44 +16,140 @@ const probe = require('./page_probe.js');
 const VALUE = '\u2039value\u203a'; // stands for the parameter until it gets a name
 const FRAME_END = 'internal:control=enter-frame >> ';
 const MAX_SIMILAR = 12;
+const MAX_CHECK = 80; // characters in one text check
+const FIELD = /^(textbox|searchbox|combobox|spinbutton|slider|listbox)$/; // their names are fixed
+const CONTROL = /^(button|tab|radio|checkbox|switch|menuitem)$/;
 const ROLE = { li: 'listitem', tr: 'row', article: 'article', option: 'option', dialog: 'dialog' };
 
 const quote = text => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 const template = (before, after) => `\`${escapeTemplate(before)}\${${VALUE}}${escapeTemplate(after)}\``;
 const escapeTemplate = text => text.replace(/[\\`]|\$\{/g, '\\$&');
 const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+const clean = text => (text || '').replace(/\s+/g, ' ').trim();
 const hasLetters = text => /\p{L}/u.test(text);
 // Prices, percentages and decimals change on their own, so they never identify an element.
-const changesAlone = text => /\p{Sc}|%|\d[.,]\d/u.test(text) || !/[\p{L}\d]/u.test(text);
+const AMOUNT = /\p{Sc}|%|\d[.,]\d/u;
+const changesAlone = text => AMOUNT.test(text) || !/[\p{L}\d]/u.test(text);
 
-async function analyzeActions(actions, { chromium, selectors, iso, testIds, launchOptions }) {
-  const withCopy = actions.filter(action => action.selector && action.probe && action.probe.copy);
-  if (!withCopy.length) return;
+// A second, hidden browser in which the page copies are opened.
+async function openLab({ chromium, selectors, iso, testIds, launchOptions }) {
   selectors.setTestIdAttribute(testIds);
   const browser = await chromium.launch({ ...launchOptions, headless: true });
+  const context = await browser.newContext({ offline: true });
+  const page = await context.newPage();
+  page.setDefaultTimeout(3000);
+  return { page, iso, testIds: testIds.split(','), close: () => browser.close() };
+}
+
+const openCopy = (lab, probe) => lab.page.setContent(probe.copy, { waitUntil: 'domcontentloaded' });
+
+function frameOf(selector) {
+  const end = selector.lastIndexOf(FRAME_END);
+  return end === -1 ? '' : selector.slice(0, end + FRAME_END.length);
+}
+
+// ---------- Which click belongs to which element ----------
+
+// "same": the locator finds the element the page reported. "other": it finds another one.
+async function compare(lab, selector, probe) {
+  if (!probe.copy) return 'unknown';
   try {
-    const context = await browser.newContext({ offline: true });
-    const page = await context.newPage();
-    page.setDefaultTimeout(3000);
-    const lab = { page, iso, testIds: testIds.split(',') };
-    const values = new Set();
-    for (const pass of [1, 2]) {
-      for (const action of withCopy) {
-        if (pass === 2 && (action.pattern || action.textCheck)) continue;
-        try {
-          await page.setContent(action.probe.copy, { waitUntil: 'domcontentloaded' });
-          if (pass === 1) await analyze(lab, action);
-          else await reuseKnownValue(lab, action, values);
-        } catch { /* keep the recorder's locator */ }
-        if (action.pattern) values.add(action.pattern.value);
-        if (action.textCheck && action.probe.text && !changesAlone(action.probe.text)) values.add(action.probe.text);
+    await openCopy(lab, probe);
+    return await lab.page.locator(selector.slice(frameOf(selector).length)).evaluateAll(found => {
+      const target = document.querySelector('[data-huong-item="0"]');
+      const inTarget = el => { for (let up = el; up; up = up.parentElement || (up.getRootNode().host || null)) if (up.getAttribute('data-huong-item') === '0') return true; return false; };
+      if (found.length !== 1) return 'unknown';
+      if (inTarget(found[0])) return 'same';
+      const label = target && target.closest('label'); // a click on the label also clicks its field
+      return label && label.control === found[0] ? 'same' : 'other';
+    });
+  } catch { return 'unknown'; }
+}
+
+/*
+ * The recorder's report of a click can arrive after the next click, and the recorder can miss a
+ * click while a page loads. So clicks are paired in order, and only if the locator finds the
+ * element that the page reported. What cannot be paired is marked for the user to decide.
+ * Returns the actions, with the missed clicks in their place.
+ */
+async function matchClicks(lab, actions, pointers) {
+  const missed = [];
+  for (const pageGuid of new Set(pointers.map(item => item.pageGuid))) {
+    const waiting = pointers.filter(item => item.pageGuid === pageGuid && !item.checking).sort((a, b) => a.at - b.at);
+    let used;
+    const take = (action, item) => {
+      action.probe = item;
+      action.at = item.at;
+      used = item;
+      missed.push(...waiting.splice(0, waiting.indexOf(item) + 1).slice(0, -1));
+    };
+    for (const action of actions.filter(item => item.pageGuid === pageGuid && ['click', 'check', 'uncheck'].includes(item.name))) {
+      const possible = waiting.filter(item => item.at <= action.at);
+      const results = [];
+      for (const item of possible) {
+        results.push(await compare(lab, action.selector, item));
+        if (results[results.length - 1] === 'same') break;
+      }
+      const found = results.indexOf('same');
+      if (found !== -1) take(action, possible[found]);
+      else if (used && await compare(lab, action.selector, used) === 'same') Object.assign(action, { probe: used, at: used.at });
+      else if (possible.length === 1) {
+        take(action, possible[0]);
+        action.unsure = results[0] === 'other';
       }
     }
-  } finally {
-    await browser.close();
-    for (const action of withCopy) delete action.probe.copy;
+    missed.push(...waiting);
+  }
+  const all = [...actions];
+  for (const item of missed.filter(({ clicked, quiet, frame, copy }) => clicked && !quiet && !frame && copy)) {
+    try {
+      await openCopy(lab, item);
+      const selector = (await lab.page.locator('[data-huong-item="0"]').normalize())._selector;
+      const next = all.findIndex(action => action.pageGuid === item.pageGuid && action.at > item.at);
+      all.splice(next === -1 ? all.length : next, 0, { name: 'click', selector, pageGuid: item.pageGuid, at: item.at, clickCount: 1, signals: [], probe: item, missed: true });
+    } catch { /* the page copy has no locator for it */ }
+  }
+  return all;
+}
+
+// Checks and typed values: the last report of the element that the locator finds.
+async function matchOthers(lab, actions, probes) {
+  for (const action of actions) {
+    if (!action.selector || action.probe || ['click', 'check', 'uncheck'].includes(action.name)) continue;
+    const isCheck = action.name.startsWith('assert');
+    const possible = probes.filter(item => item.pageGuid === action.pageGuid && item.at <= action.at && Boolean(item.checking) === isCheck
+      && (item.kind === 'pointer' || item.kind === 'focus' && !isCheck)).sort((a, b) => b.at - a.at).slice(0, isCheck ? 1 : 4);
+    for (const item of possible) {
+      const result = await compare(lab, action.selector, item);
+      if (result === 'same' || isCheck) { action.probe = item; action.differs = result === 'other'; break; }
+    }
   }
 }
+
+// ---------- Locators ----------
+
+async function analyzeActions(lab, actions) {
+  const withCopy = actions.filter(action => action.selector && action.probe && action.probe.copy);
+  const known = new Map(); // recorded value -> true when it is a parameter, false when it was only checked
+  for (const pass of [1, 2]) {
+    for (const action of withCopy) {
+      if (pass === 2 && (action.pattern || action.fixed && action.aboutText)) continue;
+      try {
+        await openCopy(lab, action.probe);
+        if (pass === 1) await analyze(lab, action);
+        else await reuseKnownValue(lab, action, [...known.keys()]);
+      } catch { /* keep the recorder's locator */ }
+      if (action.pattern && !action.pattern.control) known.set(action.pattern.value, true);
+      if (action.textCheck && action.probe.text && !changesAlone(action.probe.text)) known.set(action.probe.text, known.get(action.probe.text) || false);
+    }
+  }
+  const data = [...known].filter(([value, isData]) => isData && hasLetters(value)).map(([value]) => value);
+  for (const action of actions) action.knownWords = knownWords(data);
+}
+
+// The words of a product or person name that make a locator fit only that one.
+const knownWords = values => new Set(values.flatMap(value => [value, ...value.split(/[^\p{L}\p{M}]+/u)])
+  .map(word => word.toLowerCase()).filter(word => word.length >= 4 || /[^\p{Script=Latin}\s\d]{2,}/u.test(word)));
 
 // Not a control, and the click did nothing that shows it is one.
 function isTextClick({ name, probe: { clickable, text, changed }, pageAfter }) {
@@ -62,53 +159,63 @@ function isTextClick({ name, probe: { clickable, text, changed }, pageAfter }) {
 
 async function analyze(lab, action) {
   const { page, iso } = lab;
-  const end = action.selector.lastIndexOf(FRAME_END);
-  const frame = end === -1 ? '' : action.selector.slice(0, end + FRAME_END.length);
+  const frame = frameOf(action.selector);
   lab.prefix = frame ? iso.asLocator('javascript', `${frame}html`).replace(/locator\('html'\)$/, '') : '';
   const inner = action.selector.slice(frame.length);
   const target = page.locator('[data-huong-item="0"]');
   if (await target.count() !== 1) return;
 
   // The recorder sometimes keeps the element from just before a pop-up opened.
-  const match = await page.locator(inner).evaluateAll(found => found.length !== 1 ? 'unknown'
-    : found[0].closest('[data-huong-item="0"]') ? 'same' : 'other').catch(() => 'unknown');
   let selector = inner;
-  if (match === 'other') {
+  const useTarget = async () => {
     selector = (await target.normalize())._selector;
     action.selector = frame + selector;
+  };
+  if (action.unsure) {
+    action.recorderSelector = action.selector;
+    await useTarget();
+  }
+  if (action.name === 'assertText' || action.name === 'assertSnapshot') {
+    await narrowCheck(action, target);
+    if (action.differs && (action.name !== 'assertText' || clean(await target.textContent()).includes(action.text))) await useTarget();
   }
 
   action.textCheck = isTextClick(action);
+  action.aboutText = action.textCheck || action.name === 'assertText';
   const about = await describeTarget(lab);
   const byTestId = JSON.parse(iso.asLocator('jsonl', selector));
   const ownTestId = byTestId.kind === 'test-id' && !byTestId.next;
+  action.target = { ...about.own[0], text: about.text };
 
   action.pattern = await first(lab, [
     ...testIdPattern(about.own, ownTestId),
-    ...(ownTestId ? [] : boxPatterns(about, action.textCheck)),
-    ...(ownTestId || action.textCheck ? [] : ownPatterns(about)),
+    ...(ownTestId ? [] : boxPatterns(about, action.aboutText)),
+    ...(ownTestId || action.aboutText ? [] : ownPatterns(about)),
   ]);
   if (ownTestId) return;
-  if (action.textCheck) {
+  if (action.aboutText) {
     action.fixed = await first(lab, textLocators(about, action.probe.candidates));
   }
   if (!action.fixed) action.fixed = await first(lab, anyNumber(about, byTestId));
-  if (!action.fixed && action.textCheck) action.fixed = await first(lab, amounts(about));
+  if (!action.fixed && action.aboutText) action.fixed = await first(lab, amounts(about));
 }
 
 // An element without similar ones can still contain a value from another step, such as a product name.
 async function reuseKnownValue(lab, action, values) {
   const { page, iso } = lab;
-  const end = action.selector.lastIndexOf(FRAME_END);
-  const frame = end === -1 ? '' : action.selector.slice(0, end + FRAME_END.length);
+  const { target = {} } = action;
+  const frame = frameOf(action.selector);
   lab.prefix = frame ? iso.asLocator('javascript', `${frame}html`).replace(/locator\('html'\)$/, '') : '';
   const locator = JSON.parse(iso.asLocator('jsonl', action.selector.slice(frame.length)));
+  if (locator.kind === 'test-id' && !locator.next) return;
+  action.pattern = await first(lab, knownValues(target, action.aboutText, values));
+  if (action.pattern) return;
   const parts = [];
   for (let part = locator; part; part = part.next) parts.push(part);
   const at = parts.findIndex(part => ['role', 'has-text'].includes(part.kind) && find(part));
   function find(part) {
     const text = part.kind === 'role' ? part.options.name : part.body;
-    return typeof text === 'string' && [...values].filter(value => value.length >= 4 && hasLetters(value) && text.includes(value)).sort((a, b) => b.length - a.length)[0];
+    return typeof text === 'string' && values.filter(value => value.length >= 4 && hasLetters(value) && text.includes(value)).sort((a, b) => b.length - a.length)[0];
   }
   if (at === -1 || parts.some(part => !['role', 'has-text', 'label', 'test-id', 'text', 'default'].includes(part.kind))) return;
   const value = find(parts[at]);
@@ -132,6 +239,47 @@ async function reuseKnownValue(lab, action, values) {
   const found = await build(page, value).evaluateAll(els => els.map(el => el.getAttribute('data-huong-item')));
   if (found.length === 1 && found[0] === '0')
     action.pattern = { code: lab.prefix + code, value, foundBy: parts.length > 1 ? 'Parent' : 'Role', tested: 1 };
+}
+
+// The element shows a value from another step, also with another number in it ("30 Tablets", "180 Tablets").
+function* knownValues({ role: kind, name, text = '' }, aboutText, values) {
+  const base = { foundBy: 'Role', known: true };
+  for (const value of values.filter(item => item.length >= 4 && hasLetters(item)).sort((a, b) => b.length - a.length)) {
+    const like = new RegExp(`(?<![\\p{L}\\d])${numbersOpen(value).replace(/\\\//g, '/')}(?![\\p{L}\\d])`, 'u');
+    const inName = kind && name && (like.exec(name) || [])[0];
+    if (inName) {
+      const exact = inName === name;
+      yield { ...base, values: [inName], code: role(kind, `name: ${VALUE}${exact ? ', exact: true' : ''}`), make: (page, now) => page.getByRole(kind, { name: now, exact }) };
+    }
+    const inText = aboutText && text.length <= 200 && (like.exec(text) || [])[0];
+    if (inText) {
+      const exact = inText === text;
+      yield { ...base, foundBy: 'Text', values: [inText], code: `getByText(${VALUE}${exact ? ', { exact: true }' : ''})`, make: (page, now) => page.getByText(now, { exact }) };
+    }
+  }
+}
+
+/*
+ * A check of a whole block, such as a product card, would break with every small change. It is
+ * reduced to the text under the pointer. If there was none, the user picks from the texts in it.
+ */
+async function narrowCheck(action, target) {
+  const whole = clean(await target.textContent());
+  if (action.name === 'assertText' && action.text.length <= MAX_CHECK) return;
+  const { text } = action.probe;
+  if (text && text.length <= MAX_CHECK) Object.assign(action, { name: 'assertText', text, substring: text !== whole });
+  else if (whole && whole.length <= MAX_CHECK) Object.assign(action, { name: 'assertText', text: whole, substring: false });
+  else {
+    action.choices = await target.evaluate((el, max) => {
+      const found = new Set();
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode() && found.size < 12) {
+        const text = walker.currentNode.data.replace(/\s+/g, ' ').trim();
+        if (/[\p{L}\d]/u.test(text) && text.length <= max && walker.currentNode.parentElement.checkVisibility({ visibilityProperty: true })) found.add(text);
+      }
+      return [...found];
+    }, MAX_CHECK);
+  }
 }
 
 // ---------- What is on the page ----------
@@ -249,7 +397,7 @@ async function first(lab, options) {
       if (!await hits(value, i)) { failed = true; break; }
       tested++;
     }
-    if (!failed && tested > 1) return { code: lab.prefix + option.code, value: option.values[0], foundBy: option.foundBy, tested };
+    if (!failed && (tested > 1 || option.known)) return { code: lab.prefix + option.code, value: option.values[0], foundBy: option.foundBy, tested, control: option.control };
   }
   return undefined;
 }
@@ -294,10 +442,10 @@ function* ownPatterns({ own }) {
     if (names.every(name => name === names[0]) && usable(descriptions))
       yield { ...base, values: descriptions, code: role(kind, `name: ${quote(names[0])}, description: ${VALUE}`), make: (page, value) => page.getByRole(kind, { name: names[0], description: value }) };
     const parts = difference(names, /(\s+)/);
-    if (parts && usable(parts.values) && !parts.values.some(value => value && changesAlone(value)))
+    if (parts && !AMOUNT.test(parts.before + parts.after) && usable(parts.values) && !parts.values.some(value => value && changesAlone(value)))
       yield { ...base, values: parts.values, code: role(kind, `name: ${template(parts.before, parts.after)}, exact: true`), make: (page, value) => page.getByRole(kind, { name: parts.before + value + parts.after, exact: true }) };
-    if (usable(names) && own.every(item => item.leaves.length <= 1))
-      yield { ...base, values: names, code: role(kind, `name: ${VALUE}, exact: true`), make: (page, value) => page.getByRole(kind, { name: value, exact: true }) };
+    if (usable(names) && !FIELD.test(kind) && own.every(item => item.leaves.length <= 1))
+      yield { ...base, values: names, control: CONTROL.test(kind), code: role(kind, `name: ${VALUE}, exact: true`), make: (page, value) => page.getByRole(kind, { name: value, exact: true }) };
   }
   for (const values of lettersFirst(leafLists(own))) {
     if (!usable(values)) continue;
@@ -400,4 +548,4 @@ function* anyNumber({ own }, locator) {
   }
 }
 
-module.exports = { analyzeActions, VALUE };
+module.exports = { openLab, matchClicks, matchOthers, analyzeActions, VALUE };

@@ -90,7 +90,7 @@ Files: `agents/huong-write-testcases.md`, `skills/write-tsc-ui/`, `skills/write-
 | `overwrite` | Record a saved flow again |
 
 - **Needs** Node.js 20 or later (`node --version`) and Edge or Chrome. The first run installs `playwright-core` with npm into `.huong-recorder` in your user folder. It does not change your automation project.
-- **Passwords:** values from fields that the page marks as a password (in any language), fields such as PIN or OTP, and any field without a readable name are replaced before anything is written to disk or read by the model. Use `secret=` for other private fields.
+- **Private values:** values from fields that the page marks as a password (in any language), fields such as PIN or OTP, and any field without a readable name are replaced before anything is written to disk or read by the model. So are emails, phone numbers and payment card details, by the type of the field or the shape of the value. An email address shown on the page is hidden too. Use `secret=` for other private fields.
 - **Saved logins** are in `qe-automation/.auth/`, which Git ignores. Do not share them: they give access to the account.
 - **Expected results** come only from checks you mark, from what the recording shows (a new screen, tab or download) or from you. What the recording shows is what the app did, so check it against the requirement.
 - **After you close the browser**, the script needs a few seconds to test the locators on copies of the pages. The copies stay in memory and are not saved or sent anywhere.
@@ -108,6 +108,8 @@ When you use an element that has similar ones on the page (a product card, a tab
 - The flow file shows the recorded value, for example `Edit user, userName = "Anna"`.
 - If there is only one such element on the page, there is nothing to compare, so the normal locator is saved. Numbers in it are left open where possible, for example `/^Cart \(\d+\)$/`.
 - A click on plain text that changes nothing on the page is saved as `Expect text`. Its locator avoids the text itself where the page allows it. If the script is not sure, you choose: check, click or skip.
+- A check of a large block, or of the page structure, is reduced to the text you clicked. If you clicked beside the text, you choose which text matters.
+- Each click is matched to the element on the page. If the recorder missed a click, or reported another element than the page did, you see it before saving. This can happen when you click while a page is still loading.
 - No rule depends on a site, language or currency.
 
 ### How a locator is chosen
@@ -115,7 +117,7 @@ When you use an element that has similar ones on the page (a product card, a tab
 2. If that is still weak (page layout, position, or an element without a name), the script looks at the page for something better: a stable attribute such as `name` or `href`, a distinctive id, class or icon such as `icon-gear`, then the card, row or section around the element. Generated classes such as `css-1ab9` are skipped.
 3. A better locator is used only if, at the moment you click, it matches exactly one element and that is the one you clicked. If there is none, the locator is marked Weak and you see it before saving.
 
-`Check` means it works now but could break if that text, number, id or class changes. A locator with a fixed price, quantity or other number in it is never marked Good.
+`Check` means it works now but could break if that text, number, id or class changes. A locator with a fixed price, quantity or other number in it is never marked Good. The same goes for a locator with part of a product or person name from another step.
 
 For `getByTestId` to work in your tests, put the same names in `playwright.config`:
 ```
