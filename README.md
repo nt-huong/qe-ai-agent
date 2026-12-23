@@ -98,6 +98,38 @@ Write it in your own words, in any order. You can also type only `/find-bugs-ear
 
 Files: `agents/huong-bug-finder.md` and `skills/find-bugs-early/`. Change what it looks for in `bug-checklist.md` and the layout in `bug-template.md`.
 
+## Know when the test branch gets new code
+If you test on one branch, `/watch-branch` tells you when somebody merges into it, and `/summarize-merge` explains what changed.
+```
+/watch-branch feature/test in @shop-api
+/watch-branch status
+/summarize-merge
+/summarize-merge everything since Monday, only the voucher part
+```
+1. `/watch-branch` starts a small background job on your Mac (macOS only). It checks the branch every 15 minutes and uses no AI, so it costs no tokens.
+2. When there is new code, a box shows who merged which branch, the commits, the number of files and the pull command:
+   - **Open details**: every commit and file. **OK**: you have seen it. **Remind me later**: the box comes back at the next check. It also closes after 10 minutes and comes back, so you do not miss it when you are away.
+   - Several merges while you were away are shown together in one box.
+3. You pull when it suits you. Then, or before, `/summarize-merge` lets the subagent `huong-merge-summarizer` read only the new code and write `qe-reports/<repo>-<branch>-<commit>-summary.md`: what behaves differently (before → now), what to retest first, what to prepare (migrations, settings, test data) and what is not clear.
+
+| Say, for example | What it does |
+|---|---|
+| "stop" / "status" / "check now" | Turns it off / shows whether it works / checks right away and answers in the chat |
+| "every 30 minutes" | Another interval, from 5 minutes |
+| "watch release/1.2 instead" | Another branch. Several branches at the same time also work. |
+| "since Monday" / "what will I get when I pull" (with `/summarize-merge`) | Another period than the latest notice |
+
+- **Your code folder is never touched.** The job has its own copy of the branch history in `~/.huong-merge-watcher` and never pulls, switches or merges anything.
+- **No extra access is needed.** It uses the Git login you already pull with, on any Git server. The login must work without typing a password: saved in the macOS keychain or an SSH agent. Setup checks this from the background job itself.
+- The Mac must be on and connected to the company network (VPN, if you need it to pull). A missed check is made up at the next one. If the checks fail for about 4 hours in a row, you get one box about it.
+- Merge commits, squash merges, rebases and direct pushes are all found. Only a merge commit keeps the name of the merged branch; for the others the box shows the commit title and the author. A force push is reported separately, because a normal pull can then go wrong.
+- Not put in the diff for the AI: `.env`, key, lock and minified files. They are listed by name.
+- The summary is read from the change only, and nothing is run. To check a change against its requirement, use `/find-bugs-early`.
+- After you copy a new version of these files, ask `/watch-branch` to watch the same branch again. That updates the background job and keeps its position.
+- "stop" deletes the job, its copy and its notices. macOS may show the job as "bash" under System Settings > General > Login Items.
+
+Files: `agents/huong-merge-summarizer.md`, `skills/watch-branch/` (the script) and `skills/summarize-merge/`. Change the layout of the summary in `summary-template.md`.
+
 ## Write test cases from the report
 After `/analyze-req` has produced a FINAL report, two commands turn it into test cases. Both use the subagent `huong-write-testcases` and follow the same four rules as the analyst (no source code, concerns confirmed with you, model picked first, Figma only through the MCP).
 ```
