@@ -22,6 +22,7 @@ AI agents that help a quality engineer from requirement to test: analyze a requi
 | "write API test cases" | The analysis report, requirement and SD | Test cases as `.md`, `.html` and Excel |
 | "find bugs on branch feature/login" | The analysis report, the code folder and the branch | Bugs with severity, steps to reproduce, and expected and actual result: `<feature>-bugs.md` |
 | "record the login flow" | The address of a test environment | Playwright locators and test steps in `qe-automation/` |
+| "refactor all Playwright screens" | Your Playwright project | Page objects and specs in one style, on a separate Git branch, with a check after each screen |
 | "watch branch feature/test" (macOS only) | The code folder and the branch | A box on your Mac when new code is merged |
 | "summarize merge" | A branch that you already watch | What changed and what to retest: a `-summary.md` file |
 | "uplift playwright UI report" | Your Playwright project | A one-page HTML report at each test run. Needs the `uplift-playwright-ui-report` skill folder. |
@@ -35,6 +36,7 @@ Reports are saved in the folder `qe-reports/` of your project, unless the table 
 |---|---|
 | Test cases as `.html` and Excel | Python 3 (`python --version`) |
 | Record a flow | Node.js 20 or later (`node --version`), and Edge or Chrome |
+| Refactor Playwright screens | Node.js 18.17 or later, Git, and an existing Playwright project |
 | Find bugs | Git 2.30 or later (`git --version`) |
 | Watch branch, summarize merge | macOS and Git |
 
@@ -118,6 +120,7 @@ Everything is plain text. Change the files in your own project; the paths below 
 | How test cases are worded, their IDs and priorities | `write-tsc-shared/testcase-template.md`. Keep the column names and their order, because the export scripts read them. |
 | What the gap analysis looks for, and its report | `gap-checklist.md` and `gap-template.md` in `analyze-gap/references/` |
 | What the bug finder looks for, and its report | `bug-checklist.md` and `bug-template.md` in `find-bugs-early/references/` |
+| The style that Playwright screens are refactored to | `refactor-playwright/references/refactor-rules.md` |
 | The merge summary | `summarize-merge/references/summary-template.md` |
 | The words that start a job | The table in `huong-agent/SKILL.md` |
 
@@ -134,6 +137,7 @@ Everything is plain text. Change the files in your own project; the paths below 
 - The recorder can save a login in `qe-automation/.auth/`. Never share that folder. Record only on a test environment, because every click is real.
 - The analysis, gap, bug and merge jobs do not run or change your code.
 - Bugs are found by reading the code, not by running it. Follow the steps to reproduce before you log one.
+- The Playwright refactor changes code only after your OK, on its own branch, and never pushes. During its check your project's code runs without a browser or a network.
 
 ## 7. Problems and fixes
 | Problem | Fix |
@@ -159,6 +163,7 @@ This part describes the Cursor version. For Claude Code, see [claude-code/README
 - [Find bugs in a code change early](#find-bugs-in-a-code-change-early)
 - [Know when the test branch gets new code](#know-when-the-test-branch-gets-new-code)
 - [Write test cases from the report](#write-test-cases-from-the-report)
+- [Refactor all screens of a Playwright project](#refactor-all-screens-of-a-playwright-project)
 - [Record a flow and its locators](#record-a-flow-and-its-locators)
 - [Model choice](#model-choice-what-cursor-can-and-cannot-enforce)
 
@@ -394,6 +399,30 @@ The report shows the summary first, then each test case with its status, test en
 - After you copy a new version of these files, run the command again on the project. It updates the report and keeps your settings.
 
 Files: `agents/huong-report-uplifter.md` and `skills/uplift-playwright-ui-report/` (the setup script and the report template in `assets/qe-report/`). Change the page design in `page.ts`.
+
+## Refactor all screens of a Playwright project
+`/refactor-playwright` brings the page objects and specs of an existing Playwright project into one style, one screen at a time. You can also just write "refactor all screens".
+```
+/refactor-playwright @shop-e2e
+/refactor-playwright @shop-e2e ; start with the checkout screen ; test titles stay
+/refactor-playwright continue
+/refactor-playwright status
+```
+1. Pick the model. The subagent `huong-playwright-refactorer` lists every screen with its problems, writes down what every test does now, and proposes a sample screen and a style. No code changes yet.
+2. You answer by number. It refactors the sample screen, and you decide if this is the style for the rest.
+3. It does the other screens one by one without asking again. If it stops, type `/refactor-playwright continue`.
+
+After each screen it checks that the tests still do the same. For this check the tests run with a stand-in for the browser: nothing is opened, no server is called, and it takes seconds. It compares every step, action, check, locator, value, time limit and screenshot with the version before, and looks for a missing `await` and new TypeScript errors. A difference stops the screen until it is fixed or you agree to it.
+
+- **What it improves:** the same `beforeEach` in every spec, page objects that are too big, getters that differ only in a value, waiting twice for one element, check methods with a true/false switch, test IDs and texts written several times, data files that repeat each other.
+- **What it leaves for you:** checks that are commented out, checks without `await`, fixed pauses, connections that are never closed and similar. Fixing these can change a test result, so you get a list with file and line.
+- **Where the work is:** on the branch `refactor/playwright-screens`, one commit per screen. Nothing is pushed. The plan with the status of each screen is `qe-automation/refactor/plan.md`. That folder holds your test data, so it is kept out of Git.
+- **New screens:** the agreed style is saved in `.cursor/rules/playwright-style.mdc` in your project, so code that AI writes later follows it.
+- **Limits of the check:** it cannot prove that a changed locator finds the same element, so it reports every changed locator. Tests that need a real answer from a database or API are compared as far as they run. Run your normal test suite once before you merge.
+- **During the check**, the project's own code runs, including code that writes files. Browsers, network connections and other programs that it starts are blocked. The stand-ins are two temporary files beside your Playwright config, removed after each run.
+- **Needs** Node.js 18.17 or later and Git. Commit your open changes first. Tested on made-up projects on Linux with Playwright 1.40, 1.45, 1.50, 1.57, 1.63 and 1.66, TypeScript and JavaScript.
+
+Files: `agents/huong-playwright-refactorer.md` and `skills/refactor-playwright/`. Change the target style in `references/refactor-rules.md`.
 
 ## Model choice: what Cursor can and cannot enforce
 - The skill launches the subagent with the model you picked, every time. Cursor lets the parent agent name a model when it launches a subagent.
