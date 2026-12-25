@@ -45,7 +45,7 @@ The report goes to `qe-reports/<feature>-analysis.md`. Your main chat only gets 
 
 ## Why it is cheap on tokens
 - All reading happens in the subagent's own context; only the concerns and the summary come back.
-- `disable-model-invocation: true`: the skill is not loaded unless you type the command or `huong-agent` starts it. Only the description of `huong-agent` (about 500 characters) is added to your other chats, so that it recognizes your requests.
+- `disable-model-invocation: true`: the skill is not loaded unless you type the command or `huong-agent` starts it. Only the description of `huong-agent` (about 600 characters) is added to your other chats, so that it recognizes your requests.
 - `omitClaudeMd: true` and a 15-line system prompt: no repo instructions loaded.
 - Model `sonnet` with `effort: medium` (switch to `haiku` for small features).
 - Reference files are read only when a step needs them.
@@ -218,6 +218,31 @@ use: { testIdAttribute: 'data-testid,data-test-id,data-test,data-qa,data-cy' }
 A list of names was tested with Playwright 1.66. With an older version, use one name here and `testid=` with the same name when you record. Some locators use the `description` option of `getByRole`; if your Playwright version does not know it, update Playwright.
 
 Files: `agents/huong-locator-recorder.md` and `skills/record-flow/`. A sample of both saved files is in the repo's `examples/record-flow/`.
+
+## Write Playwright specs from the test cases
+`/write-spec` turns test cases into Playwright specs, for UI and for API. You can also just write "write a Playwright spec".
+```
+/write-spec @login-ui-testcases.md ; only the high ones
+/write-spec @voucher-api-testcases.md ; project @shop-e2e
+/write-spec group has category A, verify button A displays on the group page
+```
+1. Pick the model. The subagent `huong-write-spec` reads the test cases and your Playwright project, then shows which files it will create or change, how it makes each precondition true, and its questions. A locator, endpoint or expected result that it cannot find is a question, never a guess.
+2. Nothing is written until you say OK. It then writes the specs and checks that Playwright can load them.
+3. It runs the new tests only if you allow it and give the command. If the app shows something else than expected, it reports a possible bug and leaves the check as it is.
+
+What a spec looks like:
+- One file per feature or endpoint, in one `test.describe` with the tags and annotations that its tests share.
+- The title is `<Test ID>: <Test name>`, the priority is a tag such as `@high`, and Requirement and Precondition are annotations, so the report of `/uplift-playwright-ui-report` shows them.
+- A fixture makes each precondition true and removes the data afterwards.
+- One `test.step` per step of the test case, each with its check.
+
+Good to know:
+- **It reuses** the page objects, fixtures, sign-in and company library of your project, and installs nothing. It adds to shared files, but does not change what other tests use, and does not commit.
+- **Input:** the `.md` file of `/write-tsc-ui` or `/write-tsc-api` with the status `FINAL`, or your own words. `Manual` cases are left out. For UI, locators come from your project or from `/record-flow`.
+- **Your own style:** change `spec-rules.md`, `ui-template.md` and `api-template.md` in `write-spec/references/`. A file `.claude/rules/playwright-style.md` in a project wins over them.
+- **Tested** on made-up projects on Linux with Playwright 1.42, 1.50, 1.57 and 1.66. Older versions than 1.42 do not know tags and annotations written this way.
+
+Files: `agents/huong-write-spec.md` and `skills/write-spec/`.
 
 ## Uplift the Playwright UI report
 `/uplift-playwright-ui-report` adds a one-page HTML report to your Playwright project that is small enough to email to stakeholders. You can also just write "uplift playwright UI report".

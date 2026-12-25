@@ -1,6 +1,6 @@
 # QE agents for Cursor and Claude Code
 
-AI agents that help a quality engineer from requirement to test: analyze a requirement, compare it with the code, write test cases, find bugs in a change, and record Playwright locators. You talk to one agent, `huong-agent`, in your own words. It starts the right specialist for you.
+AI agents that help a quality engineer from requirement to test: analyze a requirement, compare it with the code, write test cases, find bugs in a change, record Playwright locators, and write Playwright specs. You talk to one agent, `huong-agent`, in your own words. It starts the right specialist for you.
 
 **New here?** Follow steps 1 to 4. The first run uses a sample, so you do not need your own documents yet.
 
@@ -20,6 +20,7 @@ AI agents that help a quality engineer from requirement to test: analyze a requi
 | "analyze gap with the code" | The analysis report and the code folder | What will conflict or break in the current code: `<feature>-gap.md` |
 | "write UI test cases" | The analysis report, requirement, SD and Figma link | Test cases as `.md`, `.html` and Excel |
 | "write API test cases" | The analysis report, requirement and SD | Test cases as `.md`, `.html` and Excel |
+| "write a Playwright spec from these test cases" | The test cases, or the test in your own words, and your Playwright project | UI or API specs in your project, with preconditions, steps and checks |
 | "find bugs on branch feature/login" | The analysis report, the code folder and the branch | Bugs with severity, steps to reproduce, and expected and actual result: `<feature>-bugs.md` |
 | "record the login flow" | The address of a test environment | Playwright locators and test steps in `qe-automation/` |
 | "watch branch feature/test" (macOS only) | The code folder and the branch | A box on your Mac when new code is merged |
@@ -34,6 +35,7 @@ Reports are saved in the folder `qe-reports/` of your project, unless the table 
 | Job | Also needs |
 |---|---|
 | Test cases as `.html` and Excel | Python 3 (`python --version`) |
+| Write Playwright specs | An existing Playwright project, version 1.42 or later |
 | Record a flow | Node.js 20 or later (`node --version`), and Edge or Chrome |
 | Find bugs | Git 2.30 or later (`git --version`) |
 | Watch branch, summarize merge | macOS and Git |
@@ -93,6 +95,7 @@ Each job uses the report of the first one, so start with the requirement:
 | You prepare the tests | `/huong-agent write UI test cases from @login-analysis.md ; requirement @docs/login ; SD @login-sd.pdf ; figma <link>` |
 | Developers have pushed the change | `/huong-agent find bugs on branch feature/login in @web with @login-analysis.md` |
 | You automate | `/huong-agent record the login flow at https://test.example.com/login` |
+| You have the test cases, and the locators for UI | `/huong-agent write a Playwright spec from @login-ui-testcases.md in @shop-e2e` |
 
 You can also give a goal, and it chooses the jobs and their order:
 ```
@@ -116,6 +119,7 @@ Everything is plain text. Change the files in your own project; the paths below 
 | The sections of the analysis report | `analyze-req/references/report-template.md` |
 | Which UI or API cases are written | `write-tsc-ui/references/ui-rules.md`, `write-tsc-api/references/api-rules.md` |
 | How test cases are worded, their IDs and priorities | `write-tsc-shared/testcase-template.md`. Keep the column names and their order, because the export scripts read them. |
+| The style of new Playwright specs | `spec-rules.md`, `ui-template.md` and `api-template.md` in `write-spec/references/` |
 | What the gap analysis looks for, and its report | `gap-checklist.md` and `gap-template.md` in `analyze-gap/references/` |
 | What the bug finder looks for, and its report | `bug-checklist.md` and `bug-template.md` in `find-bugs-early/references/` |
 | The merge summary | `summarize-merge/references/summary-template.md` |
@@ -130,6 +134,7 @@ Everything is plain text. Change the files in your own project; the paths below 
 
 ## 6. Privacy and limits
 - Your documents, code and Figma data are read by the AI model you pick, through your own Cursor or Claude Code account. Follow your company's rules for that. Nothing is sent to the owner of this repository.
+- The spec writer changes your Playwright project only after your OK, and never commits. It runs the new tests only if you allow it, because they create and delete data on the test environment.
 - `qe-reports/` holds content from your requirements. Add it to your `.gitignore` if it must not be shared.
 - The recorder can save a login in `qe-automation/.auth/`. Never share that folder. Record only on a test environment, because every click is real.
 - The analysis, gap, bug and merge jobs do not run or change your code.
@@ -160,9 +165,10 @@ This part describes the Cursor version. For Claude Code, see [claude-code/README
 - [Know when the test branch gets new code](#know-when-the-test-branch-gets-new-code)
 - [Write test cases from the report](#write-test-cases-from-the-report)
 - [Record a flow and its locators](#record-a-flow-and-its-locators)
+- [Write Playwright specs from the test cases](#write-playwright-specs-from-the-test-cases)
 - [Model choice](#model-choice-what-cursor-can-and-cannot-enforce)
 
-`huong-agent` is a skill that runs in the main chat, not a subagent, because a subagent cannot reliably ask you questions. It opens only the one skill that the job needs. Only its description (about 500 characters) is added to your other chats, so that it recognizes your requests.
+`huong-agent` is a skill that runs in the main chat, not a subagent, because a subagent cannot reliably ask you questions. It opens only the one skill that the job needs. Only its description (about 600 characters) is added to your other chats, so that it recognizes your requests.
 
 ## Analyze a requirement
 ```
@@ -362,6 +368,31 @@ use: { testIdAttribute: 'data-testid,data-test-id,data-test,data-qa,data-cy' }
 A list of names was tested with Playwright 1.66. With an older version, use one name here and `testid=` with the same name when you record. Some locators use the `description` option of `getByRole`; if your Playwright version does not know it, update Playwright.
 
 Files: `agents/huong-locator-recorder.md` and `skills/record-flow/`. A sample of both saved files is in `examples/record-flow/`.
+
+## Write Playwright specs from the test cases
+`/write-spec` turns test cases into Playwright specs, for UI and for API. You can also just write "write a Playwright spec".
+```
+/write-spec @login-ui-testcases.md ; only the high ones
+/write-spec @voucher-api-testcases.md ; project @shop-e2e
+/write-spec group has category A, verify button A displays on the group page
+```
+1. Pick the model. The subagent `huong-write-spec` reads the test cases and your Playwright project, then shows which files it will create or change, how it makes each precondition true, and its questions. A locator, endpoint or expected result that it cannot find is a question, never a guess.
+2. Nothing is written until you say OK. It then writes the specs and checks that Playwright can load them.
+3. It runs the new tests only if you allow it and give the command. If the app shows something else than expected, it reports a possible bug and leaves the check as it is.
+
+What a spec looks like:
+- One file per feature or endpoint, in one `test.describe` with the tags and annotations that its tests share.
+- The title is `<Test ID>: <Test name>`, the priority is a tag such as `@high`, and Requirement and Precondition are annotations, so the report of `/uplift-playwright-ui-report` shows them.
+- A fixture makes each precondition true and removes the data afterwards.
+- One `test.step` per step of the test case, each with its check.
+
+Good to know:
+- **It reuses** the page objects, fixtures, sign-in and company library of your project, and installs nothing. It adds to shared files, but does not change what other tests use, and does not commit.
+- **Input:** the `.md` file of `/write-tsc-ui` or `/write-tsc-api` with the status `FINAL`, or your own words. `Manual` cases are left out. For UI, locators come from your project or from `/record-flow`.
+- **Your own style:** change `spec-rules.md`, `ui-template.md` and `api-template.md` in `write-spec/references/`. A file `.cursor/rules/playwright-style.mdc` in a project wins over them.
+- **Tested** on made-up projects on Linux with Playwright 1.42, 1.50, 1.57 and 1.66. Older versions than 1.42 do not know tags and annotations written this way.
+
+Files: `agents/huong-write-spec.md` and `skills/write-spec/`.
 
 ## Uplift the Playwright UI report
 `/uplift-playwright-ui-report` adds a one-page HTML report to your Playwright project that is small enough to email to stakeholders. You can also just write "uplift playwright UI report".
