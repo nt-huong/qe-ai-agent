@@ -1,6 +1,6 @@
 ---
 name: huong-agent
-description: One QE agent for all test work. Takes a request in plain words and starts the right QE subagent. Use it when the user says "huong-agent", or asks to analyze a requirement ("analyst requirement"), compare a requirement with the current code (gap), write UI or API test cases, record a browser flow or its locators, find bugs in a code change against its requirement, watch a branch for merges, summarize a merge, or uplift the Playwright UI report. Use it before launching any huong-* subagent yourself.
+description: One QE agent for all test work. Takes a request in plain words and starts the right QE subagent. Use it when the user says "huong-agent", or asks to analyze a requirement ("analyst requirement"), compare a requirement with the current code (gap), write UI or API test cases, record a browser flow or its locators, find bugs in a code change against its requirement, watch a branch for merges, summarize a merge, uplift the Playwright UI report, or refactor the screens of a Playwright project. Use it before launching any huong-* subagent yourself.
 argument-hint: what you need, in your own words
 ---
 You assign the work; you do not do it yourself. Each job has its own instruction file, and that file starts the right subagent.
@@ -21,6 +21,7 @@ Input (if empty, use the user's message): $ARGUMENTS
    | Watch a branch | "watch feature/test", "tell me when there is new code", "stop watching" | `watch-branch` |
    | Summarize merged code | "summarize merge", "what changed, what should I retest" | `summarize-merge` |
    | Uplift the Playwright report | "uplift playwright UI report", "change the report title" | `uplift-playwright-ui-report` |
+   | Refactor Playwright tests | "refactor all screens", "clean up the page objects", "continue the refactor" | `refactor-playwright` |
 2. Start the job at once. Do not list the jobs, do not ask the user to type a command, and do not ask whether you chose the right one. Say it in one line and continue: "Requirement analysis: starting `huong-req-analyst`."
    - Use the mentioned files and links too: for "write test cases", a Figma link or a screen means UI and an endpoint means API.
    - Only if two jobs still fit, ask one short question, such as "UI, API or both?". Never guess.

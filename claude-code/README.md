@@ -252,6 +252,30 @@ The report shows the summary first, then each test case with its status, test en
 
 Files: `agents/huong-report-uplifter.md` and `skills/uplift-playwright-ui-report/` (the setup script and the report template in `assets/qe-report/`). Change the page design in `page.ts`.
 
+## Refactor all screens of a Playwright project
+`/refactor-playwright` brings the page objects and specs of an existing Playwright project into one style, one screen at a time. You can also just write "refactor all screens".
+```
+/refactor-playwright @shop-e2e
+/refactor-playwright @shop-e2e ; start with the checkout screen ; test titles stay
+/refactor-playwright continue
+/refactor-playwright status
+```
+1. Pick the model. The subagent `huong-playwright-refactorer` lists every screen with its problems, writes down what every test does now, and proposes a sample screen and a style. No code changes yet.
+2. You answer by number. It refactors the sample screen, and you decide if this is the style for the rest.
+3. It does the other screens one by one without asking again. If it stops, type `/refactor-playwright continue`.
+
+After each screen it checks that the tests still do the same. For this check the tests run with a stand-in for the browser: nothing is opened, no server is called, and it takes seconds. It compares every step, action, check, locator, value, time limit and screenshot with the version before, and looks for a missing `await` and new TypeScript errors. A difference stops the screen until it is fixed or you agree to it.
+
+- **What it improves:** the same `beforeEach` in every spec, page objects that are too big, getters that differ only in a value, waiting twice for one element, check methods with a true/false switch, test IDs and texts written several times, data files that repeat each other.
+- **What it leaves for you:** checks that are commented out, checks without `await`, fixed pauses, connections that are never closed and similar. Fixing these can change a test result, so you get a list with file and line.
+- **Where the work is:** on the branch `refactor/playwright-screens`, one commit per screen. Nothing is pushed. The plan with the status of each screen is `qe-automation/refactor/plan.md`. That folder holds your test data, so it is kept out of Git.
+- **New screens:** the agreed style is saved in `.claude/rules/playwright-style.md` in your project, so code that AI writes later follows it.
+- **Limits of the check:** it cannot prove that a changed locator finds the same element, so it reports every changed locator. Tests that need a real answer from a database or API are compared as far as they run. Run your normal test suite once before you merge.
+- **During the check**, the project's own code runs, including code that writes files. Browsers, network connections and other programs that it starts are blocked. The stand-ins are two temporary files beside your Playwright config, removed after each run.
+- **Needs** Node.js 18.17 or later and Git. Commit your open changes first. Tested on made-up projects on Linux with Playwright 1.40, 1.45, 1.50, 1.57, 1.63 and 1.66, TypeScript and JavaScript.
+
+Files: `agents/huong-playwright-refactorer.md` and `skills/refactor-playwright/`. Change the target style in `references/refactor-rules.md`.
+
 ## Tune
 - Change severity rules or add domain checks in `checklist.md`.
 - Change sections in `report-template.md` (e.g. add a TestRail CSV section).
