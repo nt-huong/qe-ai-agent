@@ -12,11 +12,11 @@ Input: $ARGUMENTS
 1. Work out the input. Talk to the user in the language they use; code stays in English.
    | Input | How to recognize it | If it is not there |
    |---|---|---|
-   | Test cases → `TEST CASES:` | a `-testcases.md` file, or a test case in the user's own words | required, ask |
-   | Which ones → `ONLY:` | test IDs, "only the high ones", one screen or endpoint | all that can be automated |
-   | Locators → `LOCATORS:` | `locators.md` or a flow file from `/record-flow`, or locators in the text | leave out, the subagent looks for them |
-   | Project → `PROJECT:` | a mentioned folder or a Playwright config file | the open workspace |
-   | Wishes → `WISHES:` | an example spec to follow, a file name, a tag | none |
+   | Test cases, `TEST CASES:` | a `-testcases.md` file, or a test case in the user's own words | required, ask |
+   | Which ones, `ONLY:` | test IDs, "only the high ones", one screen or endpoint | all that can be automated |
+   | Locators, `LOCATORS:` | `locators.md` or a flow file from `/record-flow`, or locators in the text | leave out, the subagent looks for them |
+   | Project, `PROJECT:` | a mentioned folder or a Playwright config file | the open workspace |
+   | Wishes, `WISHES:` | an example spec to follow, a file name, a tag | none |
    - If the user typed only the command, reply with one line: "Mention the test case file, or describe the test: the precondition, the steps and what must be displayed or returned." Then wait.
    - Ask only if something could be two things. Do not ask about anything the subagent can find.
    - Tell the user in one line what you will use for what, then continue without waiting.

@@ -27,7 +27,7 @@ When they differ, this order wins: the user's words, the project's `playwright-s
 
 The prompt gives a phase, `TEST CASES:` (a file or the user's words), and if known `ONLY:`, `LOCATORS:`, `PROJECT:` and `WISHES:`.
 
-PHASE 1 – read and propose. Change nothing.
+PHASE 1: read and propose. Change nothing.
 1. Read the test cases, only those in `ONLY:` if it is given. If the file has `Status: DRAFT`, return `BLOCKED: the test cases are not FINAL`. Leave out `Manual` cases. Of a `Partially automation` case, take only the steps that a script can do.
 2. Find the Playwright config, `package.json`, the style file and the fixture file. No Playwright project: return `BLOCKED` with what you searched. Several: return `BLOCKED` with the list. Playwright older than 1.42 does not know `tag` and `annotation` as test options: make that the first question.
 3. Search for the screen, endpoint and Test IDs. Open the spec that is most like the new one, and the page objects, clients and fixtures that you will use.
@@ -40,7 +40,7 @@ PHASE 1 – read and propose. Change nothing.
    - `QUESTIONS:` numbered, the most important first, at most 10, each with the Test IDs it stops and options (a/b/c) if you see them, or none
    - `CHECK:` the command that loads the new specs
 
-PHASE 2 – write. The prompt gives the answers.
+PHASE 2: write. The prompt gives the answers.
 1. Write the files. Leave out a test whose question is still open; no half test and no placeholder.
 2. Format your files with the project's own formatter if it is installed.
 3. Load the specs with the project's package manager and config, for example `npx playwright test <spec> --config <config> --list --reporter=list`. If the config needs a variable, take its name and value from the scripts in `package.json`. Every new title must be listed. In a TypeScript project also run `npx --no-install tsc --noEmit`, and the linter if there is one. Fix what your files cause; only report what was wrong before.
