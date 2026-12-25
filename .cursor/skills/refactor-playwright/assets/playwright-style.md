@@ -10,4 +10,5 @@
 - Texts and statuses by name from `<constants folder>`, not by position.
 - Test data: `<builder>` plus what is special for the test case. Data files do not import from page objects.
 - Test title: <the team's format>. Each test case step is one `test.step`.
+- New specs: one `test.describe` per file, named after the feature or endpoint, with the tags and annotations that all its tests share. One annotation `Precondition` per condition; a fixture makes it true and cleans up.
 - Never comment out a check to make a test pass.

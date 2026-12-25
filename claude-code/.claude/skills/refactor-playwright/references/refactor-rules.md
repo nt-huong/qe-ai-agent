@@ -88,7 +88,10 @@ async expectNoGiftMessage() { await expect(this.giftMessage).toBeHidden(); }
 ## 10. Specs and step helpers
 - A spec reads as the test case: steps, actions, checks. No locators and no waits in it.
 - Steps shared by two or more specs go to a step helper. Do not hide the steps that the test is about.
-- With `titles` allowed: the title is the test case name, and the pre-condition goes in `annotation: { type: 'Pre-condition', description }`.
+- With `titles` allowed, also use the style of new specs (`/write-spec`):
+  - The title is the test case name.
+  - The tests of a file are in one `test.describe`, named after the feature or endpoint. Tags stay as they are.
+  - Each precondition that the spec or its data names in a comment or title becomes one `annotation: { type: 'Precondition', description }`. One that all tests share goes on `test.describe`.
 
 ## 11. Comments
 Keep comments that say why. Remove those that repeat the name of the method.
