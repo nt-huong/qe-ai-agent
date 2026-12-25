@@ -20,4 +20,4 @@ export const defaults: ReportSettings = {
   screenshots: 'every-step', coverOnScreenshots: [], hide: [], pictureWidth: 1000, pictureQuality: 60, timeZone: '',
 };
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';

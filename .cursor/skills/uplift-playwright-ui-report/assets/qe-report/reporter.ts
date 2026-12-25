@@ -15,6 +15,8 @@ const isPicture = a => a.contentType?.startsWith('image/');
 const matcherOf = title => title.match(/\bto[A-Z]\w*/)?.[0] ?? '';
 const onlyBrowser = /^(desktop|mobile|tablet|branded)?[ _-]*(chrom|google|firefox|webkit|safari|(ms|microsoft )?edge|iphone|ipad|pixel|galaxy|setup|teardown|cleanup)/i;
 const outerSteps = ['test.step', 'expect'];
+// Playwright writes these itself, for example for test.slow(). They are shown only when they give a reason.
+const builtIn = ['skip', 'fixme', 'fail', 'slow'];
 const noise = /^\((node:\d+|Use `node )/;
 
 export default class UiTestReport {
@@ -184,8 +186,18 @@ export default class UiTestReport {
     const browser = { msedge: 'Microsoft Edge', chrome: 'Google Chrome' }[String(use.channel ?? '').split('-')[0]] ?? (engine && engine[0].toUpperCase() + engine.slice(1).replace('kit', 'Kit'));
     return { id: this.hide(id), name: this.hide(name.replace(/(\s+@[\w-]+)+$/, '')), group: this.hide(names[0] ?? fileName(test.location.file)), sub: this.hide(names.slice(1).join(' › ')), state, tries: test.results.length,
       expectedFailure: ran && state === 'passed' && result.status === 'failed', skip: ran ? '' : !result || result.status === 'interrupted' ? 'Not run' : 'Skipped',
-      why: this.hide(test.annotations.find(a => a.type === 'skip' || a.type === 'fixme')?.description ?? ''), env: String(this.options.environment({ project: onlyBrowser.test(project?.name ?? '') ? '' : project?.name ?? '', baseURL, env: process.env }) ?? ''),
+      why: this.hide(test.annotations.find(a => a.type === 'skip' || a.type === 'fixme')?.description ?? ''), notes: this.notes(test, result), env: String(this.options.environment({ project: onlyBrowser.test(project?.name ?? '') ? '' : project?.name ?? '', baseURL, env: process.env }) ?? ''),
       browser: [browser, s?.browser?.[1]].filter(Boolean).join(' '), project: project?.name ?? '', start: ran ? +result.startTime : 0, end: ran ? +result.startTime + result.duration : 0, time: result?.duration ?? 0, steps: ran && s?.steps || [] };
+  }
+  // The annotations of a test, with those of its test.describe. As in Playwright's own report, a type that starts with _ is left out.
+  notes(test, result) {
+    const byType = new Map();
+    for (const a of [...test.annotations, ...(result?.annotations ?? [])]) {
+      const type = this.hide(a.type).trim(), text = this.hide(a.description).trim();
+      if (!type || type.startsWith('_') || !text && builtIn.includes(type)) continue;
+      byType.set(type, (byType.get(type) ?? new Set()).add(text));
+    }
+    return [...byType].map(([type, texts]) => ({ type, texts: [...texts].filter(Boolean) }));
   }
   logo() {
     if (!this.options.logo) return '';
