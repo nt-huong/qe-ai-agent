@@ -24,7 +24,7 @@ AI agents that help a quality engineer from requirement to test: analyze a requi
 | "record the login flow" | The address of a test environment | Playwright locators and test steps in `qe-automation/` |
 | "watch branch feature/test" (macOS only) | The code folder and the branch | A box on your Mac when new code is merged |
 | "summarize merge" | A branch that you already watch | What changed and what to retest: a `-summary.md` file |
-| "uplift playwright UI report" | Your Playwright project | A one-page HTML report at each test run. Needs the `uplift-playwright-ui-report` skill folder. |
+| "uplift playwright UI report" | Your Playwright project | A one-page HTML report for stakeholders at each test run, in `playwright-ui-report/` |
 
 Reports are saved in the folder `qe-reports/` of your project, unless the table says otherwise. You can write in any language; the files are in English.
 
@@ -37,6 +37,7 @@ Reports are saved in the folder `qe-reports/` of your project, unless the table 
 | Record a flow | Node.js 20 or later (`node --version`), and Edge or Chrome |
 | Find bugs | Git 2.30 or later (`git --version`) |
 | Watch branch, summarize merge | macOS and Git |
+| Uplift the Playwright report | Node.js 18.17 or later, and an existing Playwright project |
 
 **Get the files.** On the GitHub page of this repository, choose **Code > Download ZIP** and unpack it, or clone it. If GitHub shows "404", you have no access yet: ask the owner of the repository.
 
@@ -93,6 +94,7 @@ Each job uses the report of the first one, so start with the requirement:
 | You prepare the tests | `/huong-agent write UI test cases from @login-analysis.md ; requirement @docs/login ; SD @login-sd.pdf ; figma <link>` |
 | Developers have pushed the change | `/huong-agent find bugs on branch feature/login in @web with @login-analysis.md` |
 | You automate | `/huong-agent record the login flow at https://test.example.com/login` |
+| You share the test results | `/huong-agent uplift playwright UI report in @shop-e2e` |
 
 You can also give a goal, and it chooses the jobs and their order:
 ```
@@ -119,6 +121,7 @@ Everything is plain text. Change the files in your own project; the paths below 
 | What the gap analysis looks for, and its report | `gap-checklist.md` and `gap-template.md` in `analyze-gap/references/` |
 | What the bug finder looks for, and its report | `bug-checklist.md` and `bug-template.md` in `find-bugs-early/references/` |
 | The merge summary | `summarize-merge/references/summary-template.md` |
+| The title, logo and contents of the Playwright report | `qe-report/settings.ts` in your Playwright project, after the setup |
 | The words that start a job | The table in `huong-agent/SKILL.md` |
 
 **Add your own agent:**
@@ -132,7 +135,7 @@ Everything is plain text. Change the files in your own project; the paths below 
 - Your documents, code and Figma data are read by the AI model you pick, through your own Cursor or Claude Code account. Follow your company's rules for that. Nothing is sent to the owner of this repository.
 - `qe-reports/` holds content from your requirements. Add it to your `.gitignore` if it must not be shared.
 - The recorder can save a login in `qe-automation/.auth/`. Never share that folder. Record only on a test environment, because every click is real.
-- The analysis, gap, bug and merge jobs do not run or change your code.
+- The analysis, gap, bug and merge jobs do not run or change your code. Only "uplift playwright UI report" changes your Playwright project, and only after you say OK.
 - Bugs are found by reading the code, not by running it. Follow the steps to reproduce before you log one.
 
 ## 7. Problems and fixes
@@ -149,7 +152,7 @@ Everything is plain text. Change the files in your own project; the paths below 
 
 **Update:** copy the new version over the old one. This overwrites the files you changed in step 5, so keep a copy of them. If you use `/watch-branch`, ask it to watch the same branch again.
 
-**Remove:** if a branch is watched, type `/huong-agent stop watching` first. Then delete the `huong-*` files in `agents/` and the skill folders you copied. If you recorded a flow, also delete `.huong-recorder` in your user folder.
+**Remove:** if a branch is watched, type `/huong-agent stop watching` first. If you added the Playwright report, ask it to remove the report. Then delete the `huong-*` files in `agents/` and the skill folders you copied. If you recorded a flow, also delete `.huong-recorder` in your user folder.
 
 ## 8. Details of each job
 This part describes the Cursor version. For Claude Code, see [claude-code/README.md](claude-code/README.md).
@@ -160,6 +163,7 @@ This part describes the Cursor version. For Claude Code, see [claude-code/README
 - [Know when the test branch gets new code](#know-when-the-test-branch-gets-new-code)
 - [Write test cases from the report](#write-test-cases-from-the-report)
 - [Record a flow and its locators](#record-a-flow-and-its-locators)
+- [Uplift the Playwright UI report](#uplift-the-playwright-ui-report)
 - [Model choice](#model-choice-what-cursor-can-and-cannot-enforce)
 
 `huong-agent` is a skill that runs in the main chat, not a subagent, because a subagent cannot reliably ask you questions. It opens only the one skill that the job needs. Only its description (about 500 characters) is added to your other chats, so that it recognizes your requests.
