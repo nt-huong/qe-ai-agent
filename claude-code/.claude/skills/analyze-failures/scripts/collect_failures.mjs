@@ -37,7 +37,7 @@ function hide(text) {
   return t.replace(/("(?:[\w-]*(?:password|passwd|pwd|passcode|token|secret|api[-_]?key|otp|cvv|cvc)|pin)"\s*:\s*)("(?:[^"\\]|\\.)*"|[^\s,}]+)/gi, '$1"••••"')
     .replace(/\b((?:[\w-]*(?:password|passwd|pwd|passcode|token|secret|api[-_ ]?key)|authorization|cookie|session[-_ ]?id|code|state|sig|signature)["']?=["']?)[^\s"',;&]+/gi, '$1••••')
     .replace(/\b((?:[\w-]*(?:password|passwd|pwd|passcode|secret|api[-_ ]?key)|authorization)["']?:\s*["']?)(?:(?:bearer|basic)\s+)?[^\s"',;&]+/gi, '$1••••')
-    .replace(/\b(bearer|basic)\s+[\w.~+/=-]{8,}/gi, '$1 ••••').replace(/\beyJ[\w-]+\.[\w-]+\.[\w-]*/g, '••••').replace(/(:\/\/[^\s/:@]+:)[^\s/@]+@/g, '$1••••@')
+    .replace(/\b(bearer|basic)\s+[\w.~+/=-]{8,}/gi, '$1 ••••').replace(/\beyJ[\w-]+\.[\w-]+(?:\.[\w-]+)?/g, '••••').replace(/(:\/\/[^\s/:@]+:)[^\s/@]+@/g, '$1••••@')
     .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, m => number('email', m))
     .replace(/\b\d(?:[ -]?\d){12,18}\b/g, m => { const d = m.replace(/\D/g, ''); return isCard(d) ? number('card', d) : m; });
 }
