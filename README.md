@@ -1,6 +1,6 @@
 # QE agents for Cursor and Claude Code
 
-AI agents that help a quality engineer from requirement to test: analyze a requirement, compare it with the code, write test cases, find bugs in a change, record Playwright locators, write Playwright specs, and find out why tests failed. You talk to one agent, `huong-agent`, in your own words. It starts the right specialist for you.
+AI agents that help a quality engineer from requirement to test: analyze a requirement, compare it with the code, write test cases, find bugs in a change, record Playwright locators, write Playwright specs, find out why tests failed, and create Jenkins jobs. You talk to one agent, `huong-agent`, in your own words. It starts the right specialist for you.
 
 **New here?** Follow steps 1 to 4. The first run uses a sample, so you do not need your own documents yet.
 
@@ -26,6 +26,7 @@ AI agents that help a quality engineer from requirement to test: analyze a requi
 | "watch branch feature/test" (macOS only) | The code folder and the branch | A box on your Mac when new code is merged |
 | "summarize merge" | A branch that you already watch | What changed and what to retest: a `-summary.md` file |
 | "why did these tests fail" | A Playwright run in your project, or its downloaded results | Each failed test as real bug, script problem, flaky, test data or environment, with proof and bug drafts: `<run>-failures.md` |
+| "create a Jenkins job for this project" | The Git link of the app or service, your automation project, and the first time your network settings | A `Jenkinsfile` and a setup guide in `jenkins/` |
 | "uplift playwright UI report" | Your Playwright project | A one-page HTML report for stakeholders at each test run, in `playwright-ui-report/` |
 
 Reports are saved in the folder `qe-reports/` of your project, unless the table says otherwise. You can write in any language; the files are in English.
@@ -41,6 +42,7 @@ Reports are saved in the folder `qe-reports/` of your project, unless the table 
 | Find bugs | Git 2.30 or later (`git --version`) |
 | Watch branch, summarize merge | macOS and Git |
 | Analyze failed tests | Node.js 18 or later, and an existing Playwright project |
+| Create a Jenkins job | Node.js 18 or later, and an existing automation project |
 | Uplift the Playwright report | Node.js 18.17 or later, and an existing Playwright project |
 
 **Get the files.** On the GitHub page of this repository, choose **Code > Download ZIP** and unpack it, or clone it. If GitHub shows "404", you have no access yet: ask the owner of the repository.
@@ -99,6 +101,7 @@ Each job uses the report of the first one, so start with the requirement:
 | Developers have pushed the change | `/huong-agent find bugs on branch feature/login in @web with @login-analysis.md` |
 | You automate | `/huong-agent record the login flow at https://test.example.com/login` |
 | Tests failed | `/huong-agent why did these tests fail? requirement @login-analysis.md` |
+| The tests must run on Jenkins | `/huong-agent create a Jenkins job: app https://git.example.com/shop/cart.git ; scripts @shop-e2e` |
 | You share the test results | `/huong-agent uplift playwright UI report in @shop-e2e` |
 
 You can also give a goal, and it chooses the jobs and their order:
@@ -128,6 +131,7 @@ Everything is plain text. Change the files in your own project; the paths below 
 | What the bug finder looks for, and its report | `bug-checklist.md` and `bug-template.md` in `find-bugs-early/references/` |
 | The merge summary | `summarize-merge/references/summary-template.md` |
 | How failed tests are sorted, and the report | `sorting-rules.md` and `failure-template.md` in `analyze-failures/references/` |
+| The Jenkins pipeline | `create-jenkins-job/scripts/jenkins_job.mjs`. The values for one job are in `jenkins/` of your project. |
 | The title, logo and contents of the Playwright report | `qe-report/settings.ts` in your Playwright project, after the setup |
 | The words that start a job | The table in `huong-agent/SKILL.md` |
 
@@ -145,6 +149,7 @@ Everything is plain text. Change the files in your own project; the paths below 
 - The recorder can save a login in `qe-automation/.auth/`. Never share that folder. Record only on a test environment, because every click is real.
 - The analysis, gap, bug and merge jobs do not run or change your code. "Uplift playwright UI report" changes your Playwright project, and "why did these tests fail" can change its `trace` setting, both only after you say OK.
 - Playwright recordings (`test-results`) can hold passwords in plain text. The failure analysis hides them in what the AI reads, but the recordings and screenshots stay as they are: never share them.
+- The Jenkins files hold addresses of your company network. Commit them only to a private repository, and keep passwords and tokens in Jenkins.
 - Bugs are found by reading the code, not by running it. Follow the steps to reproduce before you log one.
 
 ## 7. Problems and fixes
@@ -175,6 +180,7 @@ This part describes the Cursor version. For Claude Code, see [claude-code/README
 - [Record a flow and its locators](#record-a-flow-and-its-locators)
 - [Write Playwright specs from the test cases](#write-playwright-specs-from-the-test-cases)
 - [Find out why tests failed](#find-out-why-tests-failed)
+- [Create a Jenkins job for a project](#create-a-jenkins-job-for-a-project)
 - [Uplift the Playwright UI report](#uplift-the-playwright-ui-report)
 - [Model choice](#model-choice-what-cursor-can-and-cannot-enforce)
 
@@ -435,6 +441,42 @@ Good to know:
 - **Tested** on made-up projects on Linux with Playwright 1.42, 1.50, 1.57, 1.60 and 1.66, with and without the report of `/uplift-playwright-ui-report`. Needs Node.js 18 or later.
 
 Files: `agents/huong-failure-analyst.md` and `skills/analyze-failures/`. Change how tests are sorted in `sorting-rules.md` and the layout in `failure-template.md`.
+
+## Create a Jenkins job for a project
+`/create-jenkins-job` writes a `Jenkinsfile` for one project, and a guide with the steps to create the job in Jenkins. You can also just write "create a Jenkins job for this project".
+```
+/create-jenkins-job app https://git.example.com/shop/cart.git ; scripts @shop-e2e
+/create-jenkins-job app https://git.example.com/shop/cart.git ; scripts @shop-e2e ; example @Jenkinsfile ; every night
+/create-jenkins-job run shop-cart every working day at 6
+```
+1. Pick the model. The subagent `huong-jenkins-builder` finds how your project is installed and run, then shows every value with where it comes from, and its questions. An address, label or credentials ID that it cannot find is a question, never a guess.
+2. The first time, it asks about your company network. The answers are saved, so the next project does not ask again. If you do not know an answer, it writes the questions as a message for your Jenkins administrator. A Jenkinsfile that already works in your company answers most of them: mention it.
+3. After your OK, a script without AI writes these files in the folder `jenkins/` of your automation project:
+
+| File | Content |
+|---|---|
+| `company.json` | The network settings, the same for every project |
+| `<name>.json` | The settings of this job |
+| `<name>.Jenkinsfile` | The pipeline. Do not edit it: change the settings and run the command again. |
+| `<name>-setup.md` | The credentials to add, the steps to create the job, and what to check if a stage fails |
+
+What the job does:
+- **Check the private network:** can this machine reach the package registry and the test environment? If not, it says which address, before anything is installed.
+- **Get the app and the scripts** from their two Git links. You choose the branches when you start the job.
+- **Install** the scripts. If you want, the job also installs and starts the app, and stops it at the end.
+- **Run the scripts** for the environment and tag you choose. The report is saved with the run, also when tests fail.
+
+Good to know:
+- **Passwords and tokens stay in Jenkins.** The files hold only the names (IDs) of the credentials, and the script refuses addresses that contain a password. It does not recognize every secret, so look at the JSON files before you commit.
+- **The files hold company addresses.** Commit them only to a private repository.
+- **It never** calls Jenkins, runs your tests or commits. You create the job with the guide.
+- **For another automation project,** mention the `company.json` that you already have.
+- **If the app is already deployed,** the job tests that version. The app branch then only shows what is new in the app, under **Changes** in Jenkins.
+- **Download the report to open it.** Jenkins blocks scripts and styles in saved pages by default.
+- **Not covered:** Windows machines, Kubernetes pods where a container must be named, pipelines built on a shared company library, and a proxy that needs a password.
+- **Tested** with made-up projects on Jenkins 2.346 on Linux: with and without a proxy, a private registry, an app that the job starts, and failing tests. Not tested yet: running inside a Docker image, Node.js from the Jenkins tools, Git over SSH, and a current Jenkins.
+
+Files: `agents/huong-jenkins-builder.md` and `skills/create-jenkins-job/`. All settings are explained in `settings.md`. The pipeline itself is in `jenkins_job.mjs`.
 
 ## Uplift the Playwright UI report
 `/uplift-playwright-ui-report` adds a one-page HTML report to your Playwright project that is small enough to email to stakeholders. You can also just write "uplift playwright UI report".

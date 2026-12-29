@@ -276,6 +276,42 @@ Good to know:
 
 Files: `agents/huong-failure-analyst.md` and `skills/analyze-failures/`. Change how tests are sorted in `sorting-rules.md` and the layout in `failure-template.md`.
 
+## Create a Jenkins job for a project
+`/create-jenkins-job` writes a `Jenkinsfile` for one project, and a guide with the steps to create the job in Jenkins. You can also just write "create a Jenkins job for this project".
+```
+/create-jenkins-job app https://git.example.com/shop/cart.git ; scripts @shop-e2e
+/create-jenkins-job app https://git.example.com/shop/cart.git ; scripts @shop-e2e ; example @Jenkinsfile ; every night
+/create-jenkins-job run shop-cart every working day at 6
+```
+1. Pick the model. The subagent `huong-jenkins-builder` finds how your project is installed and run, then shows every value with where it comes from, and its questions. An address, label or credentials ID that it cannot find is a question, never a guess.
+2. The first time, it asks about your company network. The answers are saved, so the next project does not ask again. If you do not know an answer, it writes the questions as a message for your Jenkins administrator. A Jenkinsfile that already works in your company answers most of them: mention it.
+3. After your OK, a script without AI writes these files in the folder `jenkins/` of your automation project:
+
+| File | Content |
+|---|---|
+| `company.json` | The network settings, the same for every project |
+| `<name>.json` | The settings of this job |
+| `<name>.Jenkinsfile` | The pipeline. Do not edit it: change the settings and run the command again. |
+| `<name>-setup.md` | The credentials to add, the steps to create the job, and what to check if a stage fails |
+
+What the job does:
+- **Check the private network:** can this machine reach the package registry and the test environment? If not, it says which address, before anything is installed.
+- **Get the app and the scripts** from their two Git links. You choose the branches when you start the job.
+- **Install** the scripts. If you want, the job also installs and starts the app, and stops it at the end.
+- **Run the scripts** for the environment and tag you choose. The report is saved with the run, also when tests fail.
+
+Good to know:
+- **Passwords and tokens stay in Jenkins.** The files hold only the names (IDs) of the credentials, and the script refuses addresses that contain a password. It does not recognize every secret, so look at the JSON files before you commit.
+- **The files hold company addresses.** Commit them only to a private repository.
+- **It never** calls Jenkins, runs your tests or commits. You create the job with the guide.
+- **For another automation project,** mention the `company.json` that you already have.
+- **If the app is already deployed,** the job tests that version. The app branch then only shows what is new in the app, under **Changes** in Jenkins.
+- **Download the report to open it.** Jenkins blocks scripts and styles in saved pages by default.
+- **Not covered:** Windows machines, Kubernetes pods where a container must be named, pipelines built on a shared company library, and a proxy that needs a password.
+- **Tested** with made-up projects on Jenkins 2.346 on Linux: with and without a proxy, a private registry, an app that the job starts, and failing tests. Not tested yet: running inside a Docker image, Node.js from the Jenkins tools, Git over SSH, and a current Jenkins.
+
+Files: `agents/huong-jenkins-builder.md` and `skills/create-jenkins-job/`. All settings are explained in `settings.md`. The pipeline itself is in `jenkins_job.mjs`.
+
 ## Uplift the Playwright UI report
 `/uplift-playwright-ui-report` adds a one-page HTML report to your Playwright project that is small enough to email to stakeholders. You can also just write "uplift playwright UI report".
 ```
