@@ -1,6 +1,6 @@
 # QE agents for Cursor and Claude Code
 
-AI agents that help a quality engineer from requirement to test: analyze a requirement, compare it with the code, write test cases, find bugs in a change, record Playwright locators, and write Playwright specs. You talk to one agent, `huong-agent`, in your own words. It starts the right specialist for you.
+AI agents that help a quality engineer from requirement to test: analyze a requirement, compare it with the code, write test cases, find bugs in a change, record Playwright locators, write Playwright specs, and find out why tests failed. You talk to one agent, `huong-agent`, in your own words. It starts the right specialist for you.
 
 **New here?** Follow steps 1 to 4. The first run uses a sample, so you do not need your own documents yet.
 
@@ -25,6 +25,7 @@ AI agents that help a quality engineer from requirement to test: analyze a requi
 | "record the login flow" | The address of a test environment | Playwright locators and test steps in `qe-automation/` |
 | "watch branch feature/test" (macOS only) | The code folder and the branch | A box on your Mac when new code is merged |
 | "summarize merge" | A branch that you already watch | What changed and what to retest: a `-summary.md` file |
+| "why did these tests fail" | A Playwright run in your project, or its downloaded results | Each failed test as real bug, script problem, flaky, test data or environment, with proof and bug drafts: `<run>-failures.md` |
 | "uplift playwright UI report" | Your Playwright project | A one-page HTML report for stakeholders at each test run, in `playwright-ui-report/` |
 
 Reports are saved in the folder `qe-reports/` of your project, unless the table says otherwise. You can write in any language; the files are in English.
@@ -39,6 +40,7 @@ Reports are saved in the folder `qe-reports/` of your project, unless the table 
 | Record a flow | Node.js 20 or later (`node --version`), and Edge or Chrome |
 | Find bugs | Git 2.30 or later (`git --version`) |
 | Watch branch, summarize merge | macOS and Git |
+| Analyze failed tests | Node.js 18 or later, and an existing Playwright project |
 | Uplift the Playwright report | Node.js 18.17 or later, and an existing Playwright project |
 
 **Get the files.** On the GitHub page of this repository, choose **Code > Download ZIP** and unpack it, or clone it. If GitHub shows "404", you have no access yet: ask the owner of the repository.
@@ -96,6 +98,7 @@ Each job uses the report of the first one, so start with the requirement:
 | You prepare the tests | `/huong-agent write UI test cases from @login-analysis.md ; requirement @docs/login ; SD @login-sd.pdf ; figma <link>` |
 | Developers have pushed the change | `/huong-agent find bugs on branch feature/login in @web with @login-analysis.md` |
 | You automate | `/huong-agent record the login flow at https://test.example.com/login` |
+| Tests failed | `/huong-agent why did these tests fail? requirement @login-analysis.md` |
 | You share the test results | `/huong-agent uplift playwright UI report in @shop-e2e` |
 
 You can also give a goal, and it chooses the jobs and their order:
@@ -124,6 +127,7 @@ Everything is plain text. Change the files in your own project; the paths below 
 | What the gap analysis looks for, and its report | `gap-checklist.md` and `gap-template.md` in `analyze-gap/references/` |
 | What the bug finder looks for, and its report | `bug-checklist.md` and `bug-template.md` in `find-bugs-early/references/` |
 | The merge summary | `summarize-merge/references/summary-template.md` |
+| How failed tests are sorted, and the report | `sorting-rules.md` and `failure-template.md` in `analyze-failures/references/` |
 | The title, logo and contents of the Playwright report | `qe-report/settings.ts` in your Playwright project, after the setup |
 | The words that start a job | The table in `huong-agent/SKILL.md` |
 
@@ -139,7 +143,8 @@ Everything is plain text. Change the files in your own project; the paths below 
 - The spec writer changes your Playwright project only after your OK, and never commits. It runs the new tests only if you allow it, because they create and delete data on the test environment.
 - `qe-reports/` holds content from your requirements. Add it to your `.gitignore` if it must not be shared.
 - The recorder can save a login in `qe-automation/.auth/`. Never share that folder. Record only on a test environment, because every click is real.
-- The analysis, gap, bug and merge jobs do not run or change your code. Only "uplift playwright UI report" changes your Playwright project, and only after you say OK.
+- The analysis, gap, bug and merge jobs do not run or change your code. "Uplift playwright UI report" changes your Playwright project, and "why did these tests fail" can change its `trace` setting, both only after you say OK.
+- Playwright recordings (`test-results`) can hold passwords in plain text. The failure analysis hides them in what the AI reads, but the recordings and screenshots stay as they are: never share them.
 - Bugs are found by reading the code, not by running it. Follow the steps to reproduce before you log one.
 
 ## 7. Problems and fixes
@@ -152,6 +157,7 @@ Everything is plain text. Change the files in your own project; the paths below 
 | It stops at the Figma link | Connect the Figma MCP server (see [Install](#2-install)), or leave out the link where Figma is optional. |
 | No `.html` or Excel file | Install Python 3. The `.md` file is complete; the two commands to export it are in [Write test cases](#write-test-cases-from-the-report). |
 | "skill folder is missing" | Copy the whole `.cursor` or `.claude` folder again. |
+| "NO RECORDING" when you analyze failed tests | Let it set `trace: 'retain-on-failure'` and run the failed tests again. See [Find out why tests failed](#find-out-why-tests-failed). |
 | The subagent does not use the model you picked | See [Model choice](#model-choice-what-cursor-can-and-cannot-enforce). |
 
 **Update:** copy the new version over the old one. This overwrites the files you changed in step 5, so keep a copy of them. If you use `/watch-branch`, ask it to watch the same branch again.
@@ -168,6 +174,7 @@ This part describes the Cursor version. For Claude Code, see [claude-code/README
 - [Write test cases from the report](#write-test-cases-from-the-report)
 - [Record a flow and its locators](#record-a-flow-and-its-locators)
 - [Write Playwright specs from the test cases](#write-playwright-specs-from-the-test-cases)
+- [Find out why tests failed](#find-out-why-tests-failed)
 - [Uplift the Playwright UI report](#uplift-the-playwright-ui-report)
 - [Model choice](#model-choice-what-cursor-can-and-cannot-enforce)
 
@@ -396,6 +403,38 @@ Good to know:
 - **Tested** on made-up projects on Linux with Playwright 1.42, 1.50, 1.57 and 1.66. Older versions than 1.42 do not know tags and annotations written this way.
 
 Files: `agents/huong-write-spec.md` and `skills/write-spec/`.
+
+## Find out why tests failed
+After a Playwright run, `/analyze-failures` sorts every failed test and shows the proof. You can also just ask "why did these tests fail?".
+```
+/analyze-failures
+/analyze-failures only the voucher tests ; requirement @voucher-analysis.md
+/analyze-failures @test-results.zip
+```
+| Group | What it means | What you get |
+|---|---|---|
+| Real bug | The app gives another result than the requirement or test case | A bug draft: severity, details, requirement, steps to reproduce, expected and actual result, screenshot |
+| Script problem | The app is right, the locator, wait or check is wrong | The line and a suggested fix |
+| Flaky | The same test passed on a retry or a re-run | The likely reason |
+| Test data | The precondition was not true | What was wrong and how to restore it |
+| Environment | A service, sign-in, database or the network did not work | The tests it blocked and what to check |
+| Not clear | The proof is missing | A question for you, never a guess |
+
+1. A script without AI reads the recordings of the failed tests and writes the facts: the step, the expected and actual value, similar elements on the page, failed calls and browser errors. Tests that fail in the same way are put together, so 15 failed tests are about 330 lines to read.
+2. Pick the model. The subagent `huong-failure-analyst` sorts the tests and opens a screenshot, spec or requirement only when the facts are not enough. A test with an `Issue` annotation is listed as a known bug.
+3. You answer its questions. If a second run would decide a test, it asks for your OK and shows the command first.
+4. The report is `qe-reports/<run>-failures.md`. Beside it, `<run>-failures/` holds the facts, page texts and screenshots.
+
+Good to know:
+- **It needs recordings.** Set `trace: 'retain-on-failure'` under `use` in the Playwright config, so that Playwright keeps `trace.zip` for each failed test. The command offers to set it, and changes nothing else in your project. Without recordings it has only the error text and a screenshot.
+- **Runs on a server** (Jenkins, Harness and others): download the `test-results` or `playwright-report` folder of the run and mention it. A `.zip` works too.
+- **Analyze before the next run**, because Playwright deletes the old `test-results` when it starts.
+- **It never** changes tests, logs bugs or reads the code of the app. To find the wrong line in the app, use `/find-bugs-early`.
+- **Private data:** a recording holds everything the test did, also passwords in plain text. The script reads it on your machine and hides passwords, tokens, emails and card numbers before the AI reads the facts. Other personal data and screenshots are not hidden. Do not share `test-results` or `qe-reports`.
+- **Expected results:** if only the check in the spec says what is right, it asks you. Mention the requirement or the test cases to get fewer questions.
+- **Tested** on made-up projects on Linux with Playwright 1.42, 1.50, 1.57, 1.60 and 1.66, with and without the report of `/uplift-playwright-ui-report`. Needs Node.js 18 or later.
+
+Files: `agents/huong-failure-analyst.md` and `skills/analyze-failures/`. Change how tests are sorted in `sorting-rules.md` and the layout in `failure-template.md`.
 
 ## Uplift the Playwright UI report
 `/uplift-playwright-ui-report` adds a one-page HTML report to your Playwright project that is small enough to email to stakeholders. You can also just write "uplift playwright UI report".
