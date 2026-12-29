@@ -244,6 +244,38 @@ Good to know:
 
 Files: `agents/huong-write-spec.md` and `skills/write-spec/`.
 
+## Find out why tests failed
+After a Playwright run, `/analyze-failures` sorts every failed test and shows the proof. You can also just ask "why did these tests fail?".
+```
+/analyze-failures
+/analyze-failures only the voucher tests ; requirement @voucher-analysis.md
+/analyze-failures @test-results.zip
+```
+| Group | What it means | What you get |
+|---|---|---|
+| Real bug | The app gives another result than the requirement or test case | A bug draft: severity, details, requirement, steps to reproduce, expected and actual result, screenshot |
+| Script problem | The app is right, the locator, wait or check is wrong | The line and a suggested fix |
+| Flaky | The same test passed on a retry or a re-run | The likely reason |
+| Test data | The precondition was not true | What was wrong and how to restore it |
+| Environment | A service, sign-in, database or the network did not work | The tests it blocked and what to check |
+| Not clear | The proof is missing | A question for you, never a guess |
+
+1. A script without AI reads the recordings of the failed tests and writes the facts: the step, the expected and actual value, similar elements on the page, failed calls and browser errors. Tests that fail in the same way are put together, so 15 failed tests are about 330 lines to read.
+2. Pick the model. The subagent `huong-failure-analyst` sorts the tests and opens a screenshot, spec or requirement only when the facts are not enough. A test with an `Issue` annotation is listed as a known bug.
+3. You answer its questions. If a second run would decide a test, it asks for your OK and shows the command first.
+4. The report is `qe-reports/<run>-failures.md`. Beside it, `<run>-failures/` holds the facts, page texts and screenshots.
+
+Good to know:
+- **It needs recordings.** Set `trace: 'retain-on-failure'` under `use` in the Playwright config, so that Playwright keeps `trace.zip` for each failed test. The command offers to set it, and changes nothing else in your project. Without recordings it has only the error text and a screenshot.
+- **Runs on a server** (Jenkins, Harness and others): download the `test-results` or `playwright-report` folder of the run and mention it. A `.zip` works too.
+- **Analyze before the next run**, because Playwright deletes the old `test-results` when it starts.
+- **It never** changes tests, logs bugs or reads the code of the app. To find the wrong line in the app, use `/find-bugs-early`.
+- **Private data:** a recording holds everything the test did, also passwords in plain text. The script reads it on your machine and hides passwords, tokens, emails and card numbers before the AI reads the facts. Other personal data and screenshots are not hidden. Do not share `test-results` or `qe-reports`.
+- **Expected results:** if only the check in the spec says what is right, it asks you. Mention the requirement or the test cases to get fewer questions.
+- **Tested** on made-up projects on Linux with Playwright 1.42, 1.50, 1.57, 1.60 and 1.66, with and without the report of `/uplift-playwright-ui-report`. Needs Node.js 18 or later.
+
+Files: `agents/huong-failure-analyst.md` and `skills/analyze-failures/`. Change how tests are sorted in `sorting-rules.md` and the layout in `failure-template.md`.
+
 ## Uplift the Playwright UI report
 `/uplift-playwright-ui-report` adds a one-page HTML report to your Playwright project that is small enough to email to stakeholders. You can also just write "uplift playwright UI report".
 ```

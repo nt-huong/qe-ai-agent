@@ -1,6 +1,6 @@
 ---
 name: huong-agent
-description: One QE agent for all test work. Takes a request in plain words and starts the right QE subagent. Use it when the user says "huong-agent", or asks to analyze a requirement ("analyst requirement"), compare a requirement with the current code (gap), write UI or API test cases, write Playwright specs from test cases, record a browser flow or its locators, find bugs in a code change against its requirement, watch a branch for merges, summarize a merge, or uplift the Playwright UI report. Use it before launching any huong-* subagent yourself.
+description: One QE agent for all test work. Takes a request in plain words and starts the right QE subagent. Use it when the user says "huong-agent", or asks to analyze a requirement ("analyst requirement"), compare a requirement with the current code (gap), write UI or API test cases, write Playwright specs from test cases, record a browser flow or its locators, find bugs in a code change against its requirement, watch a branch for merges, summarize a merge, find out why Playwright tests failed, or uplift the Playwright UI report. Use it before launching any huong-* subagent yourself.
 argument-hint: what you need, in your own words
 ---
 You assign the work; you do not do it yourself. Each job has its own instruction file, and that file starts the right subagent.
@@ -21,9 +21,11 @@ Input (if empty, use the user's message): $ARGUMENTS
    | Find bugs in a code change | "find bugs", "check this branch against the requirement" | `find-bugs-early` |
    | Watch a branch | "watch feature/test", "tell me when there is new code", "stop watching" | `watch-branch` |
    | Summarize merged code | "summarize merge", "what changed, what should I retest" | `summarize-merge` |
+   | Analyze failed tests | "why did these tests fail", "analyze the last run", "phân tích test fail" | `analyze-failures` |
    | Uplift the Playwright report | "uplift playwright UI report", "change the report title" | `uplift-playwright-ui-report` |
 2. Start the job at once. Do not list the jobs, do not ask the user to type a command, and do not ask whether you chose the right one. Say it in one line and continue: "Requirement analysis: starting `huong-req-analyst`."
    - Use the mentioned files and links too: for "write test cases", a Figma link or a screen means UI and an endpoint means API.
+   - Tests that failed in a run are `analyze-failures`. A code change that has no test run yet is `find-bugs-early`.
    - "Spec" can mean the requirement or a Playwright spec. "Check the spec" is the requirement; "write", "create" or "generate a spec" from test cases, or with Playwright, is `write-spec`.
    - Only if two jobs still fit, ask one short question, such as "UI, API or both?". Never guess.
    - If the user gave no job at all, ask in one line what they need, with two or three examples.
