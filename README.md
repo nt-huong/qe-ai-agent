@@ -474,7 +474,7 @@ Good to know:
 - **If the app is already deployed,** the job tests that version. The app branch then only shows what is new in the app, under **Changes** in Jenkins.
 - **Download the report to open it.** Jenkins blocks scripts and styles in saved pages by default.
 - **Not covered:** Windows machines, Kubernetes pods where a container must be named, pipelines built on a shared company library, and a proxy that needs a password.
-- **Tested** with made-up projects on Jenkins 2.346 on Linux: with and without a proxy, a private registry, an app that the job starts, and failing tests. Not tested yet: running inside a Docker image, Node.js from the Jenkins tools, Git over SSH, and a current Jenkins.
+- **Tested** with made-up projects on Linux with Jenkins 2.580 and 2.346: in a Docker image and directly on the machine, with a proxy, a company certificate, a private registry, Node.js from the Jenkins tools, an app that the job starts, and failing tests. Not tested: Git over SSH, macOS machines, and a real company network.
 
 Files: `agents/huong-jenkins-builder.md` and `skills/create-jenkins-job/`. All settings are explained in `settings.md`. The pipeline itself is in `jenkins_job.mjs`.
 
