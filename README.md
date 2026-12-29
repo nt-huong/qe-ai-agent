@@ -66,6 +66,13 @@ For Claude Code, use `claude-code/.claude` and `.claude` instead. In Finder, pre
 
 To use the agents in all your projects, copy the content to `.cursor` or `.claude` in your user folder instead.
 
+**One folder for all projects (Cursor on macOS).** To keep the agents in one folder that you can edit, link that folder instead of copying it:
+```
+mkdir -p ~/huong-agent && cp -R .cursor/agents .cursor/skills huong-agent-folder/* ~/huong-agent/
+bash ~/huong-agent/link.sh
+```
+The links in `~/.cursor` always show the files in `~/huong-agent`. See [huong-agent-folder](huong-agent-folder/README.md).
+
 **Check it.** Restart Cursor or Claude Code, open your project and type `/huong` in the chat. `huong-agent` must be in the list.
 
 **Connect your sources**, only if you use them:
