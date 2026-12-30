@@ -10,7 +10,7 @@ The agent reads this file before it writes a spec. Edit it to change the style f
 - Reuse what the project and its company library have: page objects, API clients, fixtures, data builders, sign-in, steps with a screenshot or log. Write a new one only if nothing fits. No new packages. If the project already has a schema package such as Zod, use it for response bodies.
 
 ## 2. `test.describe`
-- One per file. Its name is the feature or the endpoint: `Group page: button A`, `POST /api/orders`. The report shows it as the heading.
+- One per file. Its name is the feature or the endpoint: `Group page: button A`, `POST /api/orders`. The search box of the report finds the tests by it.
 - Everything that all its tests share is written here once: the tag `@UI` or `@API`, and shared annotations.
 
 ## 3. Test
