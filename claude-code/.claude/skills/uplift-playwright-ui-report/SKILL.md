@@ -13,9 +13,10 @@ Input: $ARGUMENTS
    | Input | How to recognize it | If it is not there |
    |---|---|---|
    | Project | a mentioned folder or a `playwright.config` file | the open workspace |
-   | Wishes | title, logo, test environment names, one or two files, size limit, text to hide, screenshots | the defaults |
-   | Another job | "change the title", "update", "remove the report" | adding the report |
+   | Wishes | title, logo, test environment names, one or two files, size limit, text to hide, screenshots, console log shown or not, which log calls are Verify lines | the defaults |
+   | Another job | "change the title", "show the log", "update", "remove the report" | adding the report |
    - Ask only if two folders could be meant. Do not ask about anything the subagent can find.
+   - An update replaces every file in `qe-report/` except `settings.ts`. Ask first if the user changed the design of the report.
    - If the user wants old results converted, say it is not possible: old results do not hold the actual values. The tests must run once after the setup.
 2. Choose the model
    - If a model was already chosen earlier in this chat (also by another QE skill), reuse it.

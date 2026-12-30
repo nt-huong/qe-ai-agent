@@ -22,6 +22,11 @@ const settings: Partial<ReportSettings> = {
   screenshots: 'every-step',
   // Parts of the page to cover on those screenshots, as CSS selectors, for example ['.customer-email'].
   coverOnScreenshots: [],
+  // Text of your own log calls, such as log.details('Verify the total is $36.00'), that the report shows under its step.
+  // It needs watchLog(log, 'details') once in your project, see fixtures.ts.
+  verifyLines: /\bverif/i,
+  // true: the report also shows the console log of each step. false: no console log.
+  showLog: false,
   // More text to hide in logs, checks and step names, for example [/\b\d{16}\b/g]. Passwords and tokens are always hidden.
   hide: [],
 };

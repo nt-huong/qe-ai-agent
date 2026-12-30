@@ -70,9 +70,34 @@ export default class UiTestReport {
   onStdOut(chunk, test) { this.log(chunk, test); }
   onStdErr(chunk, test) { this.log(chunk, test); }
   log(chunk, test) {
+    if (!this.options.showLog) return;
     const s = test && this.live.get(test);
     const lines = s && plain(chunk).split('\n').filter(l => l.trim() && !noise.test(l));
     if (lines?.length) (s.open.at(-1) ?? this.group(s, s.hooks.length ? hookName(s.hooks.at(-1)) : 'Other checks')).logs.push(...lines);
+  }
+
+  // Puts the text of watched log calls under the step it was written in.
+  addNotes(s, extra) {
+    for (const n of extra.filter(x => x.type === 'note')) {
+      const lines = plain(n.text).split('\n').map(l => l.trim()).filter(Boolean), verify = lines.join(' ').search(this.options.verifyLines) >= 0;
+      if (!lines.length || !verify && !this.options.showLog) continue;
+      const find = ref => ref && s.items.filter(i => i.step && i.title === ref.title).sort((a, b) => Math.abs(+a.step.startTime - ref.at) - Math.abs(+b.step.startTime - ref.at))[0];
+      // Steps that a package made with its own test.step do not come with a name for the note, so the time decides.
+      const foreign = i => !extra.some(x => x.type === 'step' && x.title === i.title && Math.abs(+i.step.startTime - x.at) < 2000);
+      const inside = i => i.step && foreign(i) && n.at >= +i.step.startTime && (i.step.duration < 0 || n.at < +i.step.startTime + i.step.duration);
+      let item = find(n.step) ?? s.items.findLast(inside);
+      if (!item) {
+        // Outside a step: in a group of its own after the step before it.
+        let at = Math.max(s.items.indexOf(find(n.last)), s.items.findLastIndex(i => i.step && +i.step.startTime < n.at)) + 1;
+        while (s.items[at]?.group && !['Other checks', 'After the test'].includes(s.items[at].title)) at++;
+        if (!s.items[at]?.group || s.items[at].title !== 'Other checks') s.items.splice(at, 0, { group: true, title: 'Other checks', checks: [], logs: [] });
+        item = s.items[at];
+      }
+      // The logger may print the same line to the console too.
+      const printed = lines.map(l => item.logs.findIndex(x => x.includes(l)));
+      if (verify) { printed.filter(i => i >= 0).sort((a, b) => b - a).forEach(i => item.logs.splice(i, 1)); (item.notes ??= []).push(lines.join('\n')); }
+      else if (printed.includes(-1)) item.logs.push(...lines);
+    }
   }
 
   onTestEnd(test, result) {
@@ -86,6 +111,7 @@ export default class UiTestReport {
     const steps = extra.filter(x => x.type === 'step'), checks = extra.filter(x => x.type === 'check').sort((a, b) => a.at - b.at);
     const near = (step, at) => Math.abs(+step.startTime - at) < 2000;
     s.failShot = result.attachments.filter(a => isPicture(a) && /^screenshot$|test-failed/.test(a.name ?? '')).slice(-1).map(keep).filter(Boolean);
+    this.addNotes(s, extra);
     s.steps = s.items.map(item => {
       const own = item.step && steps.findIndex(x => !x.used && x.title === item.title && near(item.step, x.at));
       let shots = own >= 0 ? (steps[own].used = true, steps[own].shots) : undefined;
@@ -97,7 +123,7 @@ export default class UiTestReport {
         return this.check(step, x);
       });
       const failed = !!item.step?.error || list.some(c => !c.ok);
-      return { title: item.group && item.title === 'Other checks' && !list.length ? 'Other log lines' : this.hide(item.title), failed, time: item.step ? item.step.duration : undefined, shots: shots ?? [], checks: list, logs: this.shorten(item.logs),
+      return { title: item.group && item.title === 'Other checks' && !list.length && !item.notes ? 'Other log lines' : this.hide(item.title), failed, time: item.step ? item.step.duration : undefined, shots: shots ?? [], checks: list, notes: this.shorten(item.notes ?? []), logs: this.shorten(item.logs),
         reason: failed && !list.some(c => !c.ok) ? this.reason(item.step?.error ?? result.error) : '' };
     });
     if (!s.steps.some(x => x.time !== undefined)) {

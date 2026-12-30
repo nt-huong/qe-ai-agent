@@ -496,18 +496,19 @@ After that, every Playwright run writes the report to `playwright-ui-report/`, w
 | `ui-test-report-<environment>-email.html` | All test cases. Screenshots of failed tests only. If the file is still over the size limit (7 MB), it keeps fewer screenshots. |
 | `ui-test-report-<environment>-full.html` | The same, with every screenshot. |
 
-The report shows the summary first, then each test case with its status, test environment, browser and version, and run date. Each step has its result, screenshot, checks (expected, actual, result) and log lines.
+The report shows the summary first, then each test case with its status, test environment, browser and version, and run date. The steps are in the columns Step, Action and Screenshot. Each step has its result, screenshot, Verify lines and checks (expected, actual, result), and the console log if you want it.
 
-- **Settings** are in `qe-report/settings.ts`: title, logo, test environment, one or two files, size limit, folder and file name, automatic screenshots, parts of the page to cover, and more text to hide. Ask the command to change them, or edit the file.
+- **Settings** are in `qe-report/settings.ts`: title, logo, test environment, one or two files, size limit, folder and file name, console log (`showLog`, off), automatic screenshots, parts of the page to cover, and more text to hide. Ask the command to change them, or edit the file.
 - **Steps** come from `test.step`. A test without steps shows its checks together with one screenshot. The check name is the message in `expect(locator, 'Product price')`; without a message it is made from the check and the locator.
+- **Verify lines** are the text of your own log calls, such as `log.details('Verify the total is $36.00')`. They need the line `watchLog(log, 'details')` once, where your project makes or exports its logger; the command proposes the place. Specs do not change. A Verify line has no result of its own: the checks below it show that. `verifyLines` in the settings says which texts count.
 - **Annotations** of a test and of its `test.describe`, such as Requirement or Precondition, are shown when you open the test case, above the steps. A test without annotations shows nothing there. A type that starts with `_` is left out.
 - **Screenshots** that a step already attaches are used. If a step has none, the report takes one of the visible part of the page. They are made smaller with a browser that is already on the machine, so no package is added. In a trial with 60 tests and 300 steps this took about 5 seconds longer in total.
 - **Private data:** passwords and tokens are hidden in logs, checks and step names. A screenshot shows what the page showed, so look through the first report before you send it. Use `coverOnScreenshots` and `hide` for other private data.
 - **Old results cannot be converted**, because Playwright does not save the actual value of a passed check. Run the tests once after the setup.
 - `npx playwright test --reporter=...` replaces every reporter in the config, so that run makes no report. Parallel machines (shards) each make their own report.
-- **Needs** Node.js 18.17 or later. Tested with Playwright 1.40, 1.50, 1.57, 1.58, 1.63 and 1.66, TypeScript and JavaScript.
+- **Needs** Node.js 18.17 or later. Tested with Playwright 1.40, 1.50, 1.57, 1.58, 1.63 and 1.66, TypeScript and JavaScript. Verify lines are tested with 1.42, 1.57 and 1.63.
 - **Undo:** ask the command to remove the report. It changes the imports back.
-- After you copy a new version of these files, run the command again on the project. It updates the report and keeps your settings.
+- After you copy a new version of these files, run the command again on the project. It updates the report and keeps your settings. The other files in `qe-report/` are replaced, so your own design changes in them would be lost.
 
 Files: `agents/huong-report-uplifter.md` and `skills/uplift-playwright-ui-report/` (the setup script and the report template in `assets/qe-report/`). Change the page design in `page.ts`.
 

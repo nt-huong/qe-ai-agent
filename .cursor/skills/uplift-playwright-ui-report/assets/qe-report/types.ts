@@ -8,6 +8,8 @@ export type ReportSettings = {
   fileName: string;
   screenshots: 'every-step' | 'failed-step' | 'off';
   coverOnScreenshots: string[];
+  verifyLines: RegExp;
+  showLog: boolean;
   hide: RegExp[];
   pictureWidth: number;
   pictureQuality: number;
@@ -17,7 +19,7 @@ export type ReportSettings = {
 export const defaults: ReportSettings = {
   title: 'UI test report', logo: '', files: 'both', maxEmailMB: 7, outputFolder: 'playwright-ui-report', fileName: 'ui-test-report-{env}',
   environment: ({ project, baseURL, env }) => env.TEST_ENV || env.ENV || project || baseURL,
-  screenshots: 'every-step', coverOnScreenshots: [], hide: [], pictureWidth: 1000, pictureQuality: 60, timeZone: '',
+  screenshots: 'every-step', coverOnScreenshots: [], verifyLines: /\bverif/i, showLog: false, hide: [], pictureWidth: 1000, pictureQuality: 60, timeZone: '',
 };
 
-export const VERSION = '1.1.0';
+export const VERSION = '1.2.0';

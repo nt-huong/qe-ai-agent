@@ -1,8 +1,8 @@
 // @ts-nocheck
 /* eslint-disable */
 // Specs and page objects import `test` and `expect` from this file instead of '@playwright/test'.
-// It passes three things to reporter.ts that Playwright does not record: the actual value of a passed check,
-// a screenshot after each step, and the browser version. Without the reporter it does nothing extra.
+// It passes four things to reporter.ts that Playwright does not record: the actual value of a passed check,
+// a screenshot after each step, the text of watched log calls, and the browser version. Without the reporter it does nothing extra.
 import { test as pwTest, expect as pwExpect, mergeTests as pwMergeTests } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -122,7 +122,9 @@ function wrapExpect(expect: any, always = ''): any {
 export const expect: typeof pwExpect = wrapExpect(pwExpect);
 
 // ---- Steps: a screenshot for each outer step that has none ----
-const inStep = new AsyncLocalStorage<boolean>();
+type Step = { at: number; title: string };
+const inStep = new AsyncLocalStorage<Step>();
+let lastStep: Step & { test: string } | undefined;
 async function capture(): Promise<string | undefined> {
   const test = info();
   if (noPictureFor === test?.testId) return;
@@ -138,8 +140,9 @@ function around(title: string) {
   const test = info();
   if (!folder() || !test || inStep.getStore()) return;
   const at = Date.now(), before = test.attachments.length;
+  lastStep = { at, title, test: test.testId };
   return {
-    run: (body: () => any) => inStep.run(true, body),
+    run: (body: () => any) => inStep.run({ at, title }, body),
     done: async (failed: boolean) => {
       stepsDone++;
       const shots: string[] = [];
@@ -151,6 +154,23 @@ function around(title: string) {
       save({ type: 'step', at, title, shots });
     },
   };
+}
+
+// ---- Verify lines: the text of your own log calls ----
+// Use it once, where your project makes or exports its logger: watchLog(log, 'details') for log.details('Verify ...').
+export function watchLog(logger: any, ...names: string[]) {
+  for (const name of names) {
+    const call = logger?.[name];
+    if (typeof call === 'function' && !call.inReport) try { logger[name] = inReport(call); } catch {}
+    if (!logger?.[name]?.inReport) console.warn(`UI test report: the log call "${name}" cannot be watched. Wrap that function with inReport() where it is made.`);
+  }
+}
+// For a log function without an object: export const details = inReport((text: string) => { ... });
+export function inReport<T extends (...args: any[]) => any>(call: T): T {
+  return Object.assign(function (this: any, ...args: any[]) {
+    save({ type: 'note', at: Date.now(), step: inStep.getStore(), last: lastStep?.test === info()?.testId ? lastStep : undefined, text: args.filter((a, i) => !i || /string|number|boolean/.test(typeof a)).map(show).join(' ').slice(0, 2000) });
+    return call.apply(this, args);
+  }, { inReport: true }) as any;
 }
 
 // Tests made with test.extend() or mergeTests() get the same step screenshots.
