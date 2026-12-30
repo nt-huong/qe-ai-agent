@@ -22,4 +22,4 @@ export const defaults: ReportSettings = {
   screenshots: 'every-step', coverOnScreenshots: [], verifyLines: /\bverif/i, showLog: false, hide: [], pictureWidth: 1000, pictureQuality: 60, timeZone: '',
 };
 
-export const VERSION = '1.2.0';
+export const VERSION = '1.3.0';
