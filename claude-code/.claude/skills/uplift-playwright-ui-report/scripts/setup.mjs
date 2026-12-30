@@ -79,6 +79,20 @@ function swap(file, toReport, ext) {
   return { changed, next };
 }
 
+// Log calls that say what a test verifies, such as log.details('Verify ...'), and where their logger is imported from.
+const verifyCall = /(?<![\w.])((?:this\.)?[A-Za-z_$][\w$]*(?:\.[\w$]+)*)\(\s*['"`]\W*verif/gi, notLog = /^(test|it|describe|expect|step)\b|\.(step|describe|only|skip|fixme)$/;
+function verifyLogs(files) {
+  const calls = new Map(), from = new Map(), add = (map, key) => map.set(key, (map.get(key) ?? 0) + 1);
+  for (const file of files) {
+    const text = read(file), roots = new Set();
+    for (const [, name] of text.matchAll(verifyCall)) if (!notLog.test(name)) { add(calls, name); roots.add(name.replace(/^this\./, '').split('.')[0]); }
+    for (const m of text.matchAll(statement)) if ((m[3] ?? m[4] ?? '').split(/[^\w$]+/).some(n => roots.has(n))) add(from, m[6].startsWith('.') ? rel(path.resolve(path.dirname(file), m[6])) : m[6]);
+  }
+  const text = map => [...map].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => `${k} (${n})`).join(', ');
+  return calls.size ? `${text(calls)}; imported from: ${text(from) || 'not found'}` : 'none';
+}
+const watched = files => [...files, config].filter(f => /\b(watchLog|inReport)\s*\(/.test(read(f))).map(rel);
+
 // ---- Playwright's own view of the project: loads the files, opens no browser and runs no test ----
 function list() {
   let cli;
@@ -112,7 +126,7 @@ if (command === 'scan') {
     `TESTS: ${l.tests ?? 'unknown'}${l.projects?.length ? `, projects: ${l.projects.join(', ')}` : ''}`, ...(l.error ? [`LOAD ERROR: ${l.error}`] : []), ...(l.errors ?? []).slice(0, 3).map(e => `LOAD ERROR: ${e}`),
     `IMPORTS test/expect FROM: ${[...sources].map(([k, v]) => `${k} (${v})`).join(', ') || 'none found'}`, `FILES TO CHANGE: ${direct.length}${direct.length ? ` - ${direct.slice(0, 15).join(', ')}${direct.length > 15 ? ', …' : ''}` : ''}`,
     ...(other.size ? [`OTHER PACKAGES: ${[...other].map(([k, f]) => `${k} in ${f}`).join(', ')}`] : []),
-    `STEPS: ${steps} test.step calls in ${stepFiles} files`, `SCREENSHOTS IN CODE: ${shots}`, `LOG LINES IN CODE: ${logs}`,
+    `STEPS: ${steps} test.step calls in ${stepFiles} files`, `SCREENSHOTS IN CODE: ${shots}`, `LOG LINES IN CODE: ${logs}`, `VERIFY LOG CALLS: ${verifyLogs(files)}`, `WATCHED IN: ${watched(files).join(', ') || 'none'}`,
     `ENVIRONMENT VARIABLES IN CONFIG: ${[...new Set([...text.matchAll(/process\.env(?:\.(\w+)|\[['"](\w+)['"]\])/g)].map(m => m[1] ?? m[2]))].join(', ') || 'none'}`,
     `ENV FILES (names only): ${[...new Set([project, home])].flatMap(d => fs.readdirSync(d).filter(f => /^\.env/.test(f)).map(f => rel(path.join(d, f)))).join(', ') || 'none'}`,
     `SCRIPTS: ${scripts.map(([k, s]) => `${k}: ${s}`).join(' | ') || 'none'}`, ...(scripts.some(([, s]) => /--reporter/.test(s)) ? ['WARNING: a script uses --reporter, which switches off every reporter in the config.'] : []), `GIT: ${git}`);
@@ -135,6 +149,7 @@ if (command === 'scan') {
     ok && same && /qe-report\/reporter/.test(text) ? 'CHECK: OK' : 'CHECK: FAILED');
 } else if (command === 'remove') {
   if (!installed()) stop('The report is not in this project.');
+  if (watched(code()).length) stop(`Take out watchLog() and inReport() first, in ${watched(code()).join(', ')}. Then run remove again.`);
   const done = [];
   for (const file of code()) { const { changed, next } = swap(file, false, ''); if (changed) { fs.writeFileSync(file, next); done.push(rel(file)); } }
   fs.rmSync(target, { recursive: true, force: true });
